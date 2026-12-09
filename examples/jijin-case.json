@@ -1,0 +1,40 @@
+{
+  "case_id": "jijin-synthetic-001",
+  "title": "基金对照",
+  "context": "合成输入，仅用于建仓与契约测试；正式任务须替换为真实授权数据并标注来源版本。",
+  "facts": {
+    "synthetic": true,
+    "scenario": "合成样例：基金对照；仅用于建仓与契约测试，不代表真实业务记录",
+    "reporting_period": "2026Q3",
+    "currency": "CNY",
+    "statement_lines": [
+      {
+        "item": "营业收入",
+        "value": 1200000,
+        "unit": "CNY"
+      },
+      {
+        "item": "经营现金流",
+        "value": 180000,
+        "unit": "CNY"
+      }
+    ],
+    "ratio_table": [
+      {
+        "name": "毛利率",
+        "value": 0.31,
+        "unit": "ratio"
+      }
+    ]
+  },
+  "sources": [
+    {
+      "name": "基金对照合成样例",
+      "version": "2026-12-10",
+      "note": "synthetic fixture"
+    }
+  ],
+  "user_preferences": [
+    "待阶段 B 由用户输入补充"
+  ]
+}
