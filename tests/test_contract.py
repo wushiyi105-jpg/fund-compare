@@ -6,10 +6,11 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
+from typer.testing import CliRunner
+
 from jijin.domain.engine import CaseValidationError, build_draft, canonical_digest
 from jijin.iface.cli import app
 from jijin.iface.web import app as web_app
-from typer.testing import CliRunner
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_PATH = ROOT / "examples" / "jijin-case.json"
