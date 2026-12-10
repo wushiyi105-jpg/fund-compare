@@ -27,10 +27,33 @@ jobs:
         run: ruff check .
       - name: Test
         run: pytest -q --junitxml=junit.xml
+      - name: Build wheel
+        run: python -m pip wheel . --no-deps -w dist
+      - name: Wheel external install and business smoke
+        run: |
+          python -m venv /tmp/jijin-wheel
+          /tmp/jijin-wheel/bin/python -m pip install --upgrade pip
+          /tmp/jijin-wheel/bin/pip install dist/*.whl
+          cp examples/jijin-case.json /tmp/jijin-case.json
+          cd /tmp
+          /tmp/jijin-wheel/bin/jijin intake --input /tmp/jijin-case.json --out /tmp/jijin-wheel-facts.json
+          /tmp/jijin-wheel/bin/python -c "import json; d=json.load(open('/tmp/jijin-wheel-facts.json')); assert d['status']=='facts_ready'; assert d['hard_facts']['candidate_count']==6; print('wheel-cli-ok', d['case_id'])"
+          /tmp/jijin-wheel/bin/python -m uvicorn jijin.iface.web:app --host 127.0.0.1 --port 8765 > /tmp/jijin-wheel-web.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          sleep 2
+          /tmp/jijin-wheel/bin/python -c "import urllib.request; print('wheel-web-ok', urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=10).status)"
       - name: Upload JUnit
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: junit-${{ matrix.python-version }}
           path: junit.xml
+          if-no-files-found: warn
+      - name: Upload synthetic model evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-evidence-${{ matrix.python-version }}
+          path: test-evidence/*.json
           if-no-files-found: warn

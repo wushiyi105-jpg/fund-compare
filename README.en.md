@@ -1,18 +1,20 @@
-# 基金对照
+# 基金对照 / Fund Comparison
 
 做「同类型横向对照」而非选基. This repository is an independent task tool for the "金融/投资" domain, not a generic chat wrapper.
 
 ## Stage
 
-Stage A: original repository skeleton. The runtime model path is not implemented yet. The CLI and Web entry points currently validate input, summarize deterministic facts, and emit a `model_pending` draft only. Stage B will add the real model call, confirmation, persistence, and export.
+Stage B base flow is implemented. Deterministic rules compute fees, drawdown, Sharpe, holder structure, size and peer ranks. A runtime OpenAI-compatible model selects candidate differences against the user's focus points and explains meaning, trade-offs and provenance. A confirmed result is saved idempotently and exported as JSON/Markdown. Missing model configuration, timeouts, invalid output and unknown references fail explicitly; they never fabricate success.
+
+Stage C (multi-page UI, four capabilities, container delivery, 85-point self-check) has not started. This repository must not be labelled as fully self-checked yet.
 
 ## Core model task
 
 > 结合用户关注点选择同类基金差异并解释来源
 
-Formal artifact: 同类基金差异对照卡
+Formal artifact: 同类基金差异对照卡 (comparison card, JSON/Markdown).
 
-The model performs semantic judgement, evidence selection, attribution, routing, or generation. Amounts, ratios, thresholds, and eligibility are computed by code first and cannot be rewritten by the model. Missing model configuration, timeouts, invalid output, and unknown references keep an explicit failure state; they never fabricate success.
+The model may only choose from deterministic candidate differences. Fees, drawdown, Sharpe, holder ratios, size, ranks and gap values are computed by code and cannot be rewritten by the model. `source_refs` and `evidence_refs` must trace back to supplied evidence.
 
 ## Quick start
 
@@ -20,9 +22,21 @@ The model performs semantic judgement, evidence selection, attribution, routing,
 python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-python -m jijin intake --input examples/jijin-case.json --out draft.json
+python -m jijin intake --input examples/jijin-case.json --out facts.json
+python -m jijin compare --input examples/jijin-case.json --out comparison.json
+python -m jijin confirm --review comparison.json --out-dir artifacts
+python -m jijin show --case-id jijin-synthetic-001
 uvicorn jijin.iface.web:app --reload
 ```
+
+Configure `LLM_BASE_URL` and `LLM_MODEL` before running the model; `LLM_API_KEY` and `LLM_TIMEOUT` are optional. The endpoint must be OpenAI-compatible at `POST /chat/completions`. `JIJIN_DB` and `JIJIN_ARTIFACT_DIR` override local storage.
+
+## Failure semantics
+
+- No model configuration: CLI exits 3, Web returns 503; no formal object is written.
+- Model transport failure: explicit failure, no fabricated retry success.
+- Invalid JSON, unknown difference, unknown source/evidence, non-integer priority, no user-focus coverage, or unsupported numbers in text: rejected and not saved.
+- Tampered model output or hard facts before confirmation: rejected; repeated confirmation of the same `(case_id, input_sha256)` takes effect once.
 
 ## Author
 

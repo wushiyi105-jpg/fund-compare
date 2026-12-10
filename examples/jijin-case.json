@@ -1,40 +1,101 @@
 {
   "case_id": "jijin-synthetic-001",
-  "title": "基金对照",
-  "context": "合成输入，仅用于建仓与契约测试；正式任务须替换为真实授权数据并标注来源版本。",
+  "title": "偏股混合基金同类对照",
+  "context": "合成样例：在同一类别下比较三只基金，用户关注综合费率、最大回撤和持有人结构；仅用于契约与流程测试，不代表真实产品或实时数据。",
+  "user_focus": [
+    "综合费率",
+    "最大回撤",
+    "持有人结构"
+  ],
   "facts": {
     "synthetic": true,
-    "scenario": "合成样例：基金对照；仅用于建仓与契约测试，不代表真实业务记录",
-    "reporting_period": "2026Q3",
+    "category": "偏股混合型基金",
+    "as_of": "2026-09-30",
     "currency": "CNY",
-    "statement_lines": [
+    "funds": [
       {
-        "item": "营业收入",
-        "value": 1200000,
-        "unit": "CNY"
+        "code": "J001",
+        "name": "合成稳健A",
+        "category": "偏股混合型基金",
+        "source_id": "S1",
+        "fee": {
+          "management": 0.015,
+          "custody": 0.0025,
+          "sales_service": 0.0
+        },
+        "returns": {
+          "annualized_3y": 0.071
+        },
+        "risk": {
+          "max_drawdown": 0.214,
+          "sharpe_3y": 0.82
+        },
+        "holders": {
+          "institutional_ratio": 0.18,
+          "individual_ratio": 0.82
+        },
+        "size_cny": 1850000000
       },
       {
-        "item": "经营现金流",
-        "value": 180000,
-        "unit": "CNY"
-      }
-    ],
-    "ratio_table": [
+        "code": "J002",
+        "name": "合成均衡B",
+        "category": "偏股混合型基金",
+        "source_id": "S1",
+        "fee": {
+          "management": 0.012,
+          "custody": 0.002,
+          "sales_service": 0.001
+        },
+        "returns": {
+          "annualized_3y": 0.068
+        },
+        "risk": {
+          "max_drawdown": 0.178,
+          "sharpe_3y": 0.91
+        },
+        "holders": {
+          "institutional_ratio": 0.42,
+          "individual_ratio": 0.58
+        },
+        "size_cny": 3200000000
+      },
       {
-        "name": "毛利率",
-        "value": 0.31,
-        "unit": "ratio"
+        "code": "J003",
+        "name": "合成进取C",
+        "category": "偏股混合型基金",
+        "source_id": "S2",
+        "fee": {
+          "management": 0.018,
+          "custody": 0.003,
+          "sales_service": 0.0
+        },
+        "returns": {
+          "annualized_3y": 0.084
+        },
+        "risk": {
+          "max_drawdown": 0.286,
+          "sharpe_3y": 0.76
+        },
+        "holders": {
+          "institutional_ratio": 0.09,
+          "individual_ratio": 0.91
+        },
+        "size_cny": 960000000
       }
     ]
   },
   "sources": [
     {
-      "name": "基金对照合成样例",
-      "version": "2026-12-10",
-      "note": "synthetic fixture"
+      "id": "S1",
+      "name": "合成基金产品资料概要（J001/J002）",
+      "version": "2026-09-30",
+      "note": "synthetic fixture; covers J001 and J002"
+    },
+    {
+      "id": "S2",
+      "name": "合成基金招募说明书（J003）",
+      "version": "2026-09-30",
+      "note": "synthetic fixture; covers J003"
     }
-  ],
-  "user_preferences": [
-    "待阶段 B 由用户输入补充"
   ]
 }
