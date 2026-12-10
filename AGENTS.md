@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓属于 `next40-20261210`，任务 ID `next40-02-jijin-20261210`。
+本仓属于 `next40-20261210`，任务 ID `next40-02-fund-compare-20261210`。
 
 ## 必读
 
@@ -10,10 +10,10 @@
 
 ## 工程入口
 
-- CLI：`python -m jijin intake --input examples/jijin-case.json`
-- 模型对照：`python -m jijin compare --input examples/jijin-case.json --out comparison.json`
-- 确认导出：`python -m jijin confirm --review comparison.json --out-dir artifacts`
-- Web：`uvicorn jijin.iface.web:app`
+- CLI：`python -m fund_compare intake --input examples/fund-compare-case.json`
+- 模型对照：`python -m fund_compare compare --input examples/fund-compare-case.json --out comparison.json`
+- 确认导出：`python -m fund_compare confirm --review comparison.json --out-dir artifacts`
+- Web：`uvicorn fund_compare.iface.web:app`
 - 测试：`pytest -q`
 - 静态检查：`ruff check .`
 

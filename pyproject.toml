@@ -3,8 +3,8 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "jijin"
-version = "0.2.0"
+name = "fund_compare"
+version = "0.3.0"
 description = "基金对照：做「同类型横向对照」而非选基"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,10 +26,10 @@ dev = [
 ]
 
 [project.scripts]
-jijin = "jijin.iface.cli:app"
+fund_compare = "fund_compare.iface.cli:app"
 
 [tool.hatch.build.targets.wheel]
-packages = ["jijin"]
+packages = ["fund_compare"]
 
 [tool.ruff]
 line-length = 100
@@ -39,4 +39,4 @@ target-version = "py310"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["jijin"]
+known-first-party = ["fund_compare"]

@@ -1,4 +1,4 @@
-"""Small SQLite store for confirmed jijin comparison cards, with idempotent confirmation."""
+"""Small SQLite store for confirmed fund_compare comparison cards, with idempotent confirmation."""
 from __future__ import annotations
 
 import json
@@ -15,10 +15,10 @@ class StoreError(RuntimeError):
 
 
 def db_path() -> Path:
-    configured = os.getenv("JIJIN_DB", "").strip()
+    configured = os.getenv("FUND_COMPARE_DB", "").strip()
     if configured:
         return Path(configured).expanduser()
-    return Path.cwd() / "data" / "jijin.db"
+    return Path.cwd() / "data" / "fund_compare.db"
 
 
 def _connect() -> sqlite3.Connection:

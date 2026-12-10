@@ -1,4 +1,4 @@
-"""Runtime OpenAI-compatible comparison call and formal-output guards for jijin."""
+"""Runtime OpenAI-compatible comparison call and formal-output guards for fund_compare."""
 from __future__ import annotations
 
 import hashlib
@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
 
-from jijin.domain.analysis import allowed_numbers
+from fund_compare.domain.analysis import allowed_numbers
 
 MODEL_TASK = "结合用户关注点选择同类基金差异并解释来源"
 ARTIFACT_KIND = "同类基金差异对照卡"
@@ -110,7 +110,7 @@ def _post_json(payload: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json",
-        "User-Agent": "jijin-model-client",
+        "User-Agent": "fund-compare-model-client",
     }
     if cfg["api_key"]:
         headers["Authorization"] = "Bearer " + cfg["api_key"]

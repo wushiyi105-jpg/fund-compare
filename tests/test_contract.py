@@ -1,4 +1,4 @@
-"""Contract tests for jijin fund facts and input validation."""
+"""Contract tests for fund_compare fund facts and input validation."""
 from __future__ import annotations
 
 import json
@@ -8,12 +8,12 @@ from typing import Any
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from jijin.domain.engine import CaseValidationError, build_draft, canonical_digest
-from jijin.iface.cli import app
-from jijin.iface.web import app as web_app
+from fund_compare.domain.engine import CaseValidationError, build_draft, canonical_digest
+from fund_compare.iface.cli import app
+from fund_compare.iface.web import app as web_app
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE_PATH = ROOT / "examples" / "jijin-case.json"
+SAMPLE_PATH = ROOT / "examples" / "fund-compare-case.json"
 runner = CliRunner()
 client = TestClient(web_app)
 
@@ -24,7 +24,7 @@ def sample() -> dict[str, Any]:
 
 def test_sample_is_synthetic_and_complete() -> None:
     case = sample()
-    assert case["case_id"] == "jijin-synthetic-001"
+    assert case["case_id"] == "fund-compare-synthetic-001"
     assert case["facts"]["synthetic"] is True
     assert len(case["facts"]["funds"]) == 3
     assert case["sources"]

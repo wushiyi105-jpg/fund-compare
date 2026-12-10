@@ -22,14 +22,14 @@ The model may only choose from deterministic candidate differences. Fees, drawdo
 python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-python -m jijin intake --input examples/jijin-case.json --out facts.json
-python -m jijin compare --input examples/jijin-case.json --out comparison.json
-python -m jijin confirm --review comparison.json --out-dir artifacts
-python -m jijin show --case-id jijin-synthetic-001
-uvicorn jijin.iface.web:app --reload
+python -m fund_compare intake --input examples/fund-compare-case.json --out facts.json
+python -m fund_compare compare --input examples/fund-compare-case.json --out comparison.json
+python -m fund_compare confirm --review comparison.json --out-dir artifacts
+python -m fund_compare show --case-id fund-compare-synthetic-001
+uvicorn fund_compare.iface.web:app --reload
 ```
 
-Configure `LLM_BASE_URL` and `LLM_MODEL` before running the model; `LLM_API_KEY` and `LLM_TIMEOUT` are optional. The endpoint must be OpenAI-compatible at `POST /chat/completions`. `JIJIN_DB` and `JIJIN_ARTIFACT_DIR` override local storage.
+Configure `LLM_BASE_URL` and `LLM_MODEL` before running the model; `LLM_API_KEY` and `LLM_TIMEOUT` are optional. The endpoint must be OpenAI-compatible at `POST /chat/completions`. `FUND_COMPARE_DB` and `FUND_COMPARE_ARTIFACT_DIR` override local storage.
 
 ## Failure semantics
 

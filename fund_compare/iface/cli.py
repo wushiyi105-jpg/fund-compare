@@ -1,4 +1,4 @@
-"""Typer command line for jijin: facts, model comparison, confirm and show."""
+"""Typer command line for fund_compare: facts, model comparison, confirm and show."""
 from __future__ import annotations
 
 import json
@@ -8,8 +8,8 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
-from jijin import __version__
-from jijin.domain.engine import (
+from fund_compare import __version__
+from fund_compare.domain.engine import (
     CaseValidationError,
     ModelConfigError,
     ModelOutputError,
@@ -119,9 +119,9 @@ def show(
 @app.command()
 def doctor() -> None:
     """Report package, sample and model configuration without calling the model."""
-    sample = Path(__file__).resolve().parents[2] / "examples" / "jijin-case.json"
+    sample = Path(__file__).resolve().parents[2] / "examples" / "fund-compare-case.json"
     status = model_status()
-    console.print(f"package=jijin version={__version__}")
+    console.print(f"package=fund_compare version={__version__}")
     console.print(f"sample={'ok' if sample.exists() else 'missing'} path={sample}")
     console.print_json(json.dumps(status, ensure_ascii=False))
     if not sample.exists():

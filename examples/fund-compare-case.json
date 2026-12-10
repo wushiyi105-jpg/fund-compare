@@ -1,5 +1,5 @@
 {
-  "case_id": "jijin-synthetic-001",
+  "case_id": "fund-compare-synthetic-001",
   "title": "偏股混合基金同类对照",
   "context": "合成样例：在同一类别下比较三只基金，用户关注综合费率、最大回撤和持有人结构；仅用于契约与流程测试，不代表真实产品或实时数据。",
   "user_focus": [

@@ -1,4 +1,4 @@
-"""Business orchestration for jijin: hard facts, model comparison, confirm, export."""
+"""Business orchestration for fund_compare: hard facts, model comparison, confirm, export."""
 from __future__ import annotations
 
 import hashlib
@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-from jijin.domain.analysis import FactInputError, compute_hard_facts, normalize_focus
-from jijin.domain.model import (
+from fund_compare.domain.analysis import FactInputError, compute_hard_facts, normalize_focus
+from fund_compare.domain.model import (
     ARTIFACT_KIND,
     MODEL_TASK,
     ModelConfigError,
@@ -18,8 +18,8 @@ from jijin.domain.model import (
     request_model_compare,
     validate_model_output,
 )
-from jijin.domain.render import render_markdown
-from jijin.domain.store import StoreError, get_by_case, get_by_id, save_card
+from fund_compare.domain.render import render_markdown
+from fund_compare.domain.store import StoreError, get_by_case, get_by_id, save_card
 
 REQUIRED_FIELDS = ("case_id", "title", "context", "facts", "sources", "user_focus")
 
@@ -219,7 +219,7 @@ def load_document(path: Path) -> dict[str, Any]:
 
 
 def artifact_dir() -> Path:
-    configured = os.getenv("JIJIN_ARTIFACT_DIR", "").strip()
+    configured = os.getenv("FUND_COMPARE_ARTIFACT_DIR", "").strip()
     if configured:
         return Path(configured).expanduser()
     return Path.cwd() / "artifacts"

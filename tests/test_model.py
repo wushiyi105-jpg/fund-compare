@@ -1,4 +1,4 @@
-"""Model path, guards and no-fake-success tests for jijin."""
+"""Model path, guards and no-fake-success tests for fund_compare."""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from jijin.domain.engine import (
+from fund_compare.domain.engine import (
     ModelConfigError,
     ModelOutputError,
     ModelTransportError,
@@ -15,10 +15,10 @@ from jijin.domain.engine import (
     get_card,
     run_model_compare,
 )
-from jijin.domain.model import model_status
+from fund_compare.domain.model import model_status
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE_PATH = ROOT / "examples" / "jijin-case.json"
+SAMPLE_PATH = ROOT / "examples" / "fund-compare-case.json"
 
 
 def sample() -> dict[str, Any]:
@@ -32,7 +32,7 @@ def output_from(server: Any) -> dict[str, Any]:
 def test_model_selects_candidates_and_sorts_by_priority(
     model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("JIJIN_DB", str(tmp_path / "cards.db"))
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
     document = run_model_compare(sample())
     assert document["status"] == "model_compared"
     assert document["model_run"]["model"] == "synthetic-model"
@@ -61,7 +61,7 @@ def test_model_selects_candidates_and_sorts_by_priority(
 def test_confirmation_is_idempotent(
     model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("JIJIN_DB", str(tmp_path / "cards.db"))
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
     document = run_model_compare(sample())
     first, created = confirm_card(document)
     second, created_again = confirm_card(document)
@@ -149,17 +149,17 @@ def test_no_model_config_fails_without_output(
     monkeypatch.delenv("LLM_BASE_URL", raising=False)
     monkeypatch.delenv("LLM_MODEL", raising=False)
     monkeypatch.delenv("LLM_API_KEY", raising=False)
-    monkeypatch.setenv("JIJIN_DB", str(tmp_path / "cards.db"))
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
     with pytest.raises(ModelConfigError):
         run_model_compare(sample())
-    assert get_card("jijin-synthetic-001") is None
+    assert get_card("fund-compare-synthetic-001") is None
     assert model_status()["configured"] is False
 
 
 def test_tampered_output_is_rejected_on_confirm(
     model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("JIJIN_DB", str(tmp_path / "cards.db"))
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
     document = run_model_compare(sample())
     document["model_output"]["items"][0]["why_it_matters"] = "确认前被偷偷改过"
     with pytest.raises(ModelOutputError, match="确认前被修改"):
@@ -169,7 +169,7 @@ def test_tampered_output_is_rejected_on_confirm(
 def test_tampered_hard_facts_are_rejected_on_confirm(
     model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("JIJIN_DB", str(tmp_path / "cards.db"))
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
     document = run_model_compare(sample())
     document["hard_facts"]["funds"][0]["total_fee_rate"] = 0.0
     with pytest.raises(ModelOutputError, match="硬事实被修改"):

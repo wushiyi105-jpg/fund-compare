@@ -1,4 +1,4 @@
-"""FastAPI entry point for jijin: intake, model comparison, confirm and downloads."""
+"""FastAPI entry point for fund_compare: intake, model comparison, confirm and downloads."""
 from __future__ import annotations
 
 import json
@@ -10,8 +10,8 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from jijin import __version__
-from jijin.domain.engine import (
+from fund_compare import __version__
+from fund_compare.domain.engine import (
     CaseValidationError,
     ModelConfigError,
     ModelOutputError,
@@ -26,15 +26,15 @@ from jijin.domain.engine import (
     run_model_compare,
     write_artifacts,
 )
-from jijin.domain.render import render_markdown
+from fund_compare.domain.render import render_markdown
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
-app = FastAPI(title="jijin 基金对照", version=__version__)
+app = FastAPI(title="fund_compare 基金对照", version=__version__)
 
 
 def _sample_text() -> str:
-    sample = BASE_DIR.parent / "examples" / "jijin-case.json"
+    sample = BASE_DIR.parent / "examples" / "fund-compare-case.json"
     try:
         return sample.read_text(encoding="utf-8")
     except OSError:

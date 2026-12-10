@@ -29,14 +29,14 @@
 python -m venv .venv
 . .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-python -m jijin intake --input examples/jijin-case.json --out facts.json
-python -m jijin compare --input examples/jijin-case.json --out comparison.json
-python -m jijin confirm --review comparison.json --out-dir artifacts
-python -m jijin show --case-id jijin-synthetic-001
-uvicorn jijin.iface.web:app --reload
+python -m fund_compare intake --input examples/fund-compare-case.json --out facts.json
+python -m fund_compare compare --input examples/fund-compare-case.json --out comparison.json
+python -m fund_compare confirm --review comparison.json --out-dir artifacts
+python -m fund_compare show --case-id fund-compare-synthetic-001
+uvicorn fund_compare.iface.web:app --reload
 ```
 
-运行模型前按 `.env.example` 配置 `LLM_BASE_URL`、`LLM_MODEL`，可选 `LLM_API_KEY`、`LLM_TIMEOUT`。模型接口须兼容 OpenAI `POST /chat/completions`。`JIJIN_DB` 与 `JIJIN_ARTIFACT_DIR` 可覆盖默认存储位置。
+运行模型前按 `.env.example` 配置 `LLM_BASE_URL`、`LLM_MODEL`，可选 `LLM_API_KEY`、`LLM_TIMEOUT`。模型接口须兼容 OpenAI `POST /chat/completions`。`FUND_COMPARE_DB` 与 `FUND_COMPARE_ARTIFACT_DIR` 可覆盖默认存储位置。
 
 - CLI：`intake` 只算硬事实；`compare` 调模型并写 `model_compared` 草稿；`confirm` 显式确认并幂等保存/导出；`show` 回读已确认对照卡。
 - Web：`GET /` 工作台；`POST /api/intake`、`POST /api/compare`、`POST /api/confirm`；`GET /api/cards/{case_id}` 回读；`/download/{id}.json|md` 下载；`GET /healthz`。
@@ -44,7 +44,7 @@ uvicorn jijin.iface.web:app --reload
 
 ## 输入样例
 
-`examples/jijin-case.json` 为合成契约样例。核心字段：
+`examples/fund-compare-case.json` 为合成契约样例。核心字段：
 
 - `user_focus`：`fee`/`drawdown`/`sharpe`/`holder_structure`/`size`/`return` 或对应中文；
 - `facts.category`：同类基金类别；所有基金 `category` 必须一致；
@@ -61,7 +61,7 @@ uvicorn jijin.iface.web:app --reload
 ## 目录
 
 ```text
-jijin/
+fund_compare/
   domain/       硬事实、模型调用与门禁、SQLite、Markdown 导出、业务编排
   iface/        Typer CLI / FastAPI Web
   templates/    可操作 Web 工作台

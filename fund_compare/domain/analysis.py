@@ -1,4 +1,4 @@
-"""Deterministic fund facts, peer ranks and difference candidates for jijin."""
+"""Deterministic fund facts, peer ranks and difference candidates for fund_compare."""
 from __future__ import annotations
 
 import hashlib
@@ -412,7 +412,7 @@ def compute_hard_facts(case: dict[str, Any]) -> dict[str, Any]:
         if candidate is not None:
             candidates.append(candidate)
     payload = {
-        "schema": "jijin.hard_facts.v1",
+        "schema": "fund_compare.hard_facts.v1",
         "case_id": _text(case.get("case_id"), "case_id"),
         "category": category,
         "as_of": as_of,

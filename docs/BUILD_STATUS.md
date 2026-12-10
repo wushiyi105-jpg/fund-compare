@@ -8,4 +8,4 @@
 - 模型门禁：未知差异、未知来源/证据、非整数优先级、未覆盖关注点、文本无依据数字、确认前篡改均拒绝
 - 失败语义：无模型配置、端点非 2xx、非法输出显式失败，不写正式对象
 - 下一步：推送并取得同 SHA CI、合成模型证据与 wheel 外部安装证据；阶段 C 留待 40 项基础齐备后统一推进
-- 说明：本文件在最终 CI 前提交；最终 SHA、CI run 与证据以 `reviews/next40-20261210/reports/jijin-REPORT.md` 为准
+- 说明：本文件在最终 CI 前提交；最终 SHA、CI run 与证据以 `reviews/next40-20261210/reports/fund-compare-REPORT.md` 为准

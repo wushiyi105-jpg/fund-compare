@@ -1,4 +1,4 @@
-"""Shared synthetic OpenAI-compatible endpoint for jijin tests."""
+"""Shared synthetic OpenAI-compatible endpoint for fund_compare tests."""
 from __future__ import annotations
 
 import json
