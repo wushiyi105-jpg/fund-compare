@@ -26,20 +26,20 @@
 <section class="card">
   <h2>同类基金硬事实</h2>
   <div class="scroll">
-    <table class="table">
+    <table class="table stack">
       <thead>
         <tr><th>基金</th><th>综合费率</th><th>最大回撤</th><th>三年夏普</th><th>机构占比</th><th>规模</th><th>三年年化</th></tr>
       </thead>
       <tbody>
         {% for fund in record.hard_facts.funds %}
         <tr>
-          <td><code>{{ fund.code }}</code> {{ fund.name }}</td>
-          <td>{{ '%.2f' | format(fund.total_fee_rate * 100) }}%</td>
-          <td>{{ '%.2f' | format(fund.max_drawdown * 100) }}%</td>
-          <td>{{ '%.2f' | format(fund.sharpe_3y) }}</td>
-          <td>{{ '%.2f' | format(fund.institutional_ratio * 100) }}%</td>
-          <td>{{ '%.2f' | format(fund.size_yi) }}亿</td>
-          <td>{{ '%.2f' | format(fund.annualized_3y_return * 100) }}%</td>
+          <td data-label="基金"><code>{{ fund.code }}</code> {{ fund.name }}</td>
+          <td data-label="综合费率">{{ '%.2f' | format(fund.total_fee_rate * 100) }}%</td>
+          <td data-label="最大回撤">{{ '%.2f' | format(fund.max_drawdown * 100) }}%</td>
+          <td data-label="三年夏普">{{ '%.2f' | format(fund.sharpe_3y) }}</td>
+          <td data-label="机构占比">{{ '%.2f' | format(fund.institutional_ratio * 100) }}%</td>
+          <td data-label="规模">{{ '%.2f' | format(fund.size_yi) }}亿</td>
+          <td data-label="三年年化">{{ '%.2f' | format(fund.annualized_3y_return * 100) }}%</td>
         </tr>
         {% endfor %}
       </tbody>
