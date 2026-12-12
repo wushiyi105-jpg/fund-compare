@@ -71,7 +71,7 @@ class ModelHandler(BaseHTTPRequestHandler):
             return
         body = json.dumps(
             {
-                "choices": [{"message": {"content": self.server.content}}],
+                "choices": [{"message": {"content": self.server.next_content()}}],
                 "usage": {"total_tokens": 7},
             },
             ensure_ascii=False,
@@ -87,18 +87,39 @@ class ModelHandler(BaseHTTPRequestHandler):
 
 
 class SyntheticModelServer(ThreadingHTTPServer):
-    content: str
+    contents: list[str]
     forced_status: int
     last_request: dict[str, Any]
+    requests: list[dict[str, Any]]
+    last_content: str
+
+    def next_content(self) -> str:
+        self.requests.append(dict(self.last_request))
+        if len(self.contents) > 1:
+            self.last_content = self.contents.pop(0)
+        elif self.contents:
+            self.last_content = self.contents[0]
+        return self.last_content
+
+    @property
+    def content(self) -> str:
+        return self.last_content
+
+    @content.setter
+    def content(self, value: str) -> None:
+        self.contents = [value]
+        self.last_content = value
 
 
 @pytest.fixture()
 def model_endpoint(monkeypatch: pytest.MonkeyPatch) -> SyntheticModelServer:
     output = json.dumps(valid_model_output(), ensure_ascii=False)
     server = SyntheticModelServer(("127.0.0.1", 0), ModelHandler)
-    server.content = output
+    server.contents = [output]
     server.forced_status = 200
     server.last_request = {}
+    server.requests = []
+    server.last_content = output
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     monkeypatch.setenv("LLM_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")

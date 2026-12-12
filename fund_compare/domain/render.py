@@ -72,6 +72,48 @@ def render_markdown(record: dict[str, Any]) -> str:
                 f"{evidence['source_version']}）"
             )
         lines.append("")
+    if record.get("stage") == "agent":
+        lines.extend(
+            [
+                "## 模型叙述",
+                "",
+                record.get("narrative", ""),
+                "",
+                "## 逐项解释与不确定性",
+                "",
+            ]
+        )
+        for item in record.get("explanations", []):
+            lines.extend(
+                [
+                    f"- `{item['difference_id']}`",
+                    f"  - 为什么重要：{item['why']}",
+                    f"  - 不确定之处：{item['uncertainty']}",
+                ]
+            )
+        plan = record.get("plan", {})
+        lines.extend(
+            [
+                "",
+                "## 执行轨迹",
+                "",
+                f"- 工具版本：`{plan.get('tool_version')}`；步数 {plan.get('step_count')} / "
+                f"上限 {plan.get('max_steps')}；工具调用 {plan.get('tool_call_count')} 次"
+                f"（失败 {plan.get('failed_tool_count')} 次）",
+                "",
+            ]
+        )
+        for step in plan.get("trace", []):
+            obs = step.get("observation", {})
+            detail = ""
+            if step.get("action") == "tool":
+                detail = step.get("tool", "") + " " + str(step.get("args", {}))
+            else:
+                detail = "final"
+            lines.append(
+                f"- 第 {step.get('step')} 步：{step.get('action')} {detail} "
+                f"（{'成功' if obs.get('ok') else '失败'}）"
+            )
     if comparison.get("deferred_differences"):
         lines.extend(
             [

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}帮助与边界{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">帮助</p>
+    <h1>怎么读一张对照卡</h1>
+    <p class="lead small">规则负责算，模型负责选与解释；两者都留下可回溯的指纹。</p>
+  </div>
+</section>
+
+<section class="grid two">
+  <article class="card">
+    <h2>案例字段</h2>
+    <ul class="ticks">
+      <li><code>case_id</code> / <code>title</code> / <code>context</code>：定位一次对照。</li>
+      <li><code>facts.category</code>：同类别才允许横向对照。</li>
+      <li><code>facts.as_of</code>：数据截止日，必须 YYYY-MM-DD。</li>
+      <li><code>facts.funds</code>：2–8 只，含代码、名称、来源、费率、回撤、夏普、持有人与规模。</li>
+      <li><code>sources</code>：来源编号、名称、版本；引用不得为空。</li>
+      <li><code>user_focus</code>：关注点集合，决定候选差异排序与模型选择。</li>
+    </ul>
+  </article>
+  <article class="card">
+    <h2>四能力与守卫</h2>
+    <ul class="ticks">
+      <li>判断：模型从 6 类候选差异中选 2–6 项，必须覆盖至少一个关注点。</li>
+      <li>解释：每项写 why_it_matters、tradeoff、source_note，另附不确定之处。</li>
+      <li>生成：摘要 ≤600 字，叙述 200–1200 字并逐条提到所选差异，禁用推荐类表述。</li>
+      <li>规划：只用 5 个只读工具，最多 5 步，final 前至少一次成功工具调用。</li>
+    </ul>
+  </article>
+</section>
+
+<section class="card">
+  <h2>五个只读工具</h2>
+  <div class="scroll">
+    <table class="table">
+      <thead><tr><th>工具</th><th>参数</th><th>返回</th></tr></thead>
+      <tbody>
+        <tr><td><code>case_profile</code></td><td>无</td><td>类别、截止日、关注点、基金清单、候选差异编号</td></tr>
+        <tr><td><code>fund_profile</code></td><td><code>code</code></td><td>单只基金全部硬指标与六项同类排名</td></tr>
+        <tr><td><code>metric_compare</code></td><td><code>metric</code></td><td>某指标在全部基金中的排序与取值</td></tr>
+        <tr><td><code>difference_detail</code></td><td><code>difference_id</code></td><td>候选差异两端、差异值、证据与来源</td></tr>
+        <tr><td><code>evidence_lookup</code></td><td><code>ref</code></td><td>单条证据原文与所属来源</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">未注册工具、缺参、多参或非字符串参数都会返回带可用工具的失败观察，模型可据此改选。</p>
+</section>
+
+<section class="card boundary">
+  <h2>不做的事</h2>
+  <p>不跨类别比较，不预测收益，不给买入卖出评级，不替用户做决定。所有数字以来源版本与截止日为准。</p>
+</section>
+{% endblock %}

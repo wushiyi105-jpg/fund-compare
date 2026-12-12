@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}对照卡列表{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">对照卡</p>
+    <h1>已确认的同类对照</h1>
+    <p class="lead small">共 {{ total }} 张，按确认时间倒序。点开可看差异、逐项解释与执行轨迹。</p>
+  </div>
+  <a class="btn primary" href="/assistant">新对照</a>
+</section>
+
+{% if cards %}
+<table class="table stack">
+  <thead>
+    <tr>
+      <th>案例</th>
+      <th>类别 / 截止日</th>
+      <th>差异数</th>
+      <th>模型</th>
+      <th>确认时间</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in cards %}
+    <tr>
+      <td data-label="案例"><a href="/cases/{{ item.id }}">{{ item.case_id }}</a></td>
+      <td data-label="类别 / 截止日">{{ item.hard_facts.category }} · {{ item.hard_facts.as_of }}</td>
+      <td data-label="差异数">{{ item.comparison.selected_count }} / {{ item.comparison.candidate_count }}</td>
+      <td data-label="模型">{{ item.model_run.model }}</td>
+      <td data-label="确认时间">{{ item.confirmed_at }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<section class="card empty">
+  <h2>还没有对照卡</h2>
+  <p>确认第一张之后，这里会列出案例、类别、差异数量与所用模型。</p>
+  <a class="btn" href="/assistant">去跑一份</a>
+</section>
+{% endif %}
+{% endblock %}

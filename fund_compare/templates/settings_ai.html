@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}模型设置{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">模型设置</p>
+    <h1>接入你自己的运行时模型</h1>
+    <p class="lead small">Key 只保存在本机数据库，使用本机密钥流加密封装；页面上永远只显示末四位。</p>
+  </div>
+</section>
+
+<section class="two-col">
+  <article class="card">
+    <h2>当前状态</h2>
+    <div class="kv">
+      <div><span>已保存地址</span><p id="view-base">{{ saved.base_url if saved else '未保存' }}</p></div>
+      <div><span>已保存模型</span><p id="view-model">{{ saved.model if saved else '未保存' }}</p></div>
+      <div><span>已保存 Key</span><p id="view-key">{{ saved.api_key_masked if saved and saved.api_key_masked else '无' }}</p></div>
+      <div><span>运行状态</span><p id="view-status">
+        {% if status.configured %}可用 <code>{{ status.model }}</code>{% else %}不可用：{{ status.reason }}{% endif %}
+      </p></div>
+    </div>
+  </article>
+  <article class="card">
+    <h2>保存配置</h2>
+    <form id="settings-form">
+      <label class="field-label" for="base-url">接口地址（OpenAI 兼容）</label>
+      <input class="input" id="base-url" name="base_url" placeholder="https://api.example.com/v1" required>
+      <label class="field-label" for="model-name">模型名</label>
+      <input class="input" id="model-name" name="model" placeholder="your-model-name" required>
+      <label class="field-label" for="api-key">API Key（留空表示沿用已保存的）</label>
+      <input class="input" id="api-key" name="api_key" type="password" autocomplete="off" placeholder="sk-...">
+      <div class="form-row">
+        <button class="btn primary" type="submit">保存</button>
+        <button class="btn" type="button" id="probe-btn">探测连通性</button>
+        <button class="btn ghost" type="button" id="clear-btn">清除 Key</button>
+      </div>
+      <p class="muted" id="settings-status"></p>
+    </form>
+  </article>
+</section>
+
+<section class="card boundary">
+  <h2>说明</h2>
+  <ul class="ticks">
+    <li>保存后对当前进程立即生效；重启服务时会自动读取本机配置。</li>
+    <li>也可用环境变量 <code>LLM_BASE_URL</code> / <code>LLM_MODEL</code> / <code>LLM_API_KEY</code> 覆盖。</li>
+    <li>探测只发送一次最小 JSON 请求，不写入任何案例数据。</li>
+  </ul>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/settings.js"></script>{% endblock %}

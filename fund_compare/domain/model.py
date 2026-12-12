@@ -279,6 +279,44 @@ def validate_model_output(output: Any, hard_facts: dict[str, Any]) -> dict[str, 
     }
 
 
+def chat_json(messages: list[dict[str, str]], retries: int = 1) -> dict[str, Any]:
+    """Send a JSON-mode chat and parse the reply; retries only on transport errors."""
+    cfg = _config()
+    payload = {
+        "model": cfg["model"],
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+        "messages": messages,
+    }
+    last: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            response = _post_json(payload, cfg)
+            break
+        except ModelTransportError as exc:
+            last = exc
+            if attempt >= retries:
+                raise
+    else:  # pragma: no cover - loop always breaks or raises
+        raise last  # type: ignore[misc]
+    raw = _content(response)
+    try:
+        return json.loads(_strip_fence(raw))
+    except json.JSONDecodeError as exc:
+        raise ModelOutputError("模型输出不是合法 JSON") from exc
+
+
+def probe_model() -> dict[str, Any]:
+    """One-shot reachability probe for the configured endpoint."""
+    reply = chat_json(
+        [
+            {"role": "system", "content": "只输出 JSON，不要 markdown。"},
+            {"role": "user", "content": '返回 {"ok": true} 这个对象。'},
+        ]
+    )
+    return {"ok": True, "reply_keys": sorted(reply) if isinstance(reply, dict) else []}
+
+
 def request_model_compare(hard_facts: dict[str, Any]) -> dict[str, Any]:
     cfg = _config()
     payload = _request_payload(hard_facts)
@@ -311,7 +349,9 @@ __all__ = [
     "ModelConfigError",
     "ModelOutputError",
     "ModelTransportError",
+    "chat_json",
     "model_status",
+    "probe_model",
     "request_model_compare",
     "validate_model_output",
 ]

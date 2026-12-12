@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}同类基金横向对照{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">fund-compare · 同类基金差异对照卡</p>
+  <h1>把「感觉有差异」变成<br>可复核的同类对照</h1>
+  <p class="lead">
+    同一类别、同一截止日的 2–8 只基金，费率、最大回撤、三年夏普、机构持有人占比与规模先由规则复算；
+    运行时模型负责选择与你的关注点相关的差异、解释取舍与不确定性，并留下可回放的执行轨迹。
+  </p>
+  <div class="hero-actions">
+    <a class="btn primary" href="/assistant">开始一次对照</a>
+    <a class="btn" href="/app">进入工作台</a>
+    <a class="btn ghost" href="/cases">查看已确认对照卡</a>
+  </div>
+</section>
+
+<section class="grid three">
+  <article class="card">
+    <h2>硬事实先行</h2>
+    <p>候选差异由规则从 6 个指标生成，金额、比例、排名与差异值不交给模型计算；模型引用数字必须逐字来自硬事实。</p>
+  </article>
+  <article class="card">
+    <h2>四能力同任务</h3>
+    <p>判断（选差异与优先级）、解释（为何重要与取舍）、生成（摘要与叙述）、规划（先查工具再出卡）在一次任务内完成。</p>
+  </article>
+  <article class="card">
+    <h2>可回放轨迹</h2>
+    <p>每次工具调用、参数、观察结果摘要与步数都写进对照卡；final 之前必须至少成功查过一次业务工具。</p>
+  </article>
+</section>
+
+<section class="card">
+  <h2>边界</h2>
+  <ul class="ticks">
+    <li>只做同类横向对照，不跨类别比较，不出选基建议或收益承诺。</li>
+    <li>缺少来源或截止日的数据不进入正式对照卡。</li>
+    <li>确认后写入本地对照卡库，并导出 JSON 与 Markdown。</li>
+  </ul>
+</section>
+{% endblock %}

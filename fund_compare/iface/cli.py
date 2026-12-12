@@ -22,6 +22,7 @@ from fund_compare.domain.engine import (
     load_case,
     load_document,
     model_status,
+    run_agent_compare,
     run_model_compare,
     write_artifacts,
 )
@@ -75,6 +76,32 @@ def compare(
     console.print(f"[green]模型对照完成：{out}[/green]")
     console.print(
         f"run_id={document['model_run']['run_id']} model={document['model_run']['model']}"
+    )
+    console.print("尚未正式保存；确认后才会写入对照卡库。")
+
+
+@app.command()
+def agent(
+    input_path: Annotated[Path, typer.Option("--input", "-i", exists=True, dir_okay=False)],
+    out: Annotated[Path, typer.Option("--out", "-o", dir_okay=False)] = Path("agent.json"),
+) -> None:
+    """Judge, explain, generate and plan in one runtime-model task; write a draft."""
+    try:
+        document = run_agent_compare(load_case(input_path))
+    except (CaseValidationError, json.JSONDecodeError, OSError) as exc:
+        console.print(f"[red]输入无效：{exc}[/red]")
+        raise typer.Exit(2) from exc
+    except ModelConfigError as exc:
+        console.print(f"[red]模型未配置：{exc}[/red]")
+        raise typer.Exit(3) from exc
+    except (ModelTransportError, ModelOutputError) as exc:
+        console.print(f"[red]模型执行失败：{exc}[/red]")
+        raise typer.Exit(3) from exc
+    _write_json(out, document)
+    console.print(f"[green]四能力对照完成：{out}[/green]")
+    console.print(
+        f"steps={document['plan']['step_count']} tools={document['plan']['tool_call_count']} "
+        f"selected={document['comparison']['selected_count']}"
     )
     console.print("尚未正式保存；确认后才会写入对照卡库。")
 

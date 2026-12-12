@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}{{ record.case_id }}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">对照卡 · {{ record.hard_facts.category }}</p>
+    <h1>{{ record.case_id }}</h1>
+    <p class="lead small">
+      数据截止 {{ record.hard_facts.as_of }} · 模型 <code>{{ record.model_run.model }}</code>
+      · 确认于 {{ record.confirmed_at }}
+    </p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="/download/{{ record.id }}.md">下载 Markdown</a>
+    <a class="btn" href="/download/{{ record.id }}.json">下载 JSON</a>
+  </div>
+</section>
+
+<section class="card">
+  <h2>对照摘要</h2>
+  <p class="summary">{{ record.comparison.summary }}</p>
+  <p class="muted">用户关注点：{{ record.hard_facts.focus_points | map(attribute='label') | join('、') }}。
+    共选择 {{ record.comparison.selected_count }} / {{ record.comparison.candidate_count }} 条候选差异。</p>
+</section>
+
+<section class="card">
+  <h2>同类基金硬事实</h2>
+  <div class="scroll">
+    <table class="table">
+      <thead>
+        <tr><th>基金</th><th>综合费率</th><th>最大回撤</th><th>三年夏普</th><th>机构占比</th><th>规模</th><th>三年年化</th></tr>
+      </thead>
+      <tbody>
+        {% for fund in record.hard_facts.funds %}
+        <tr>
+          <td><code>{{ fund.code }}</code> {{ fund.name }}</td>
+          <td>{{ '%.2f' | format(fund.total_fee_rate * 100) }}%</td>
+          <td>{{ '%.2f' | format(fund.max_drawdown * 100) }}%</td>
+          <td>{{ '%.2f' | format(fund.sharpe_3y) }}</td>
+          <td>{{ '%.2f' | format(fund.institutional_ratio * 100) }}%</td>
+          <td>{{ '%.2f' | format(fund.size_yi) }}亿</td>
+          <td>{{ '%.2f' | format(fund.annualized_3y_return * 100) }}%</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="stack-list">
+  {% for item in record.comparison['items'] %}
+  <article class="card diff">
+    <header>
+      <h2>{{ item.title }}</h2>
+      <span class="pill">优先级 {{ item.priority }}/5</span>
+    </header>
+    <p class="muted"><code>{{ item.difference_id }}</code> · {{ item.focus_label }} · 差异 {{ item.gap.display }}</p>
+    <div class="kv">
+      <div><span>较低端</span><strong>{{ item.lower.fund_code }} {{ item.lower.fund_name }}</strong><small>{{ item.lower.display }} · 同类第 {{ item.lower.rank }}</small></div>
+      <div><span>较高端</span><strong>{{ item.higher.fund_code }} {{ item.higher.fund_name }}</strong><small>{{ item.higher.display }} · 同类第 {{ item.higher.rank }}</small></div>
+      <div class="wide"><span>模型解释</span><p>{{ item.why_it_matters }}</p></div>
+      <div class="wide"><span>取舍</span><p>{{ item.tradeoff }}</p></div>
+      <div class="wide"><span>来源</span><p>{{ item.source_note }}</p>
+        {% for evidence in item.evidence %}
+        <small><code>{{ evidence.ref }}</code> {{ evidence.fund_name }} {{ evidence.label }} = {{ evidence.display }}（{{ evidence.source_name }} / {{ evidence.source_version }}）</small>
+        {% endfor %}
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+
+{% if record.narrative %}
+<section class="card">
+  <h2>模型叙述</h2>
+  <p class="narrative">{{ record.narrative }}</p>
+</section>
+{% endif %}
+
+{% if record.plan %}
+<section class="card">
+  <h2>执行轨迹</h2>
+  <p class="muted">工具版本 <code>{{ record.plan.tool_version }}</code> ·
+    {{ record.plan.step_count }}/{{ record.plan.max_steps }} 步 ·
+    工具调用 {{ record.plan.tool_call_count }} 次（失败 {{ record.plan.failed_tool_count }} 次）</p>
+  <ol class="trail">
+    {% for step in record.plan.trace %}
+    <li class="{{ 'ok' if step.observation.ok else 'bad' }}">
+      <strong>第 {{ step.step }} 步 · {{ step.action }}</strong>
+      {% if step.action == 'tool' %}<code>{{ step.tool }}</code> {{ step.args }}{% if step.reason %} — {{ step.reason }}{% endif %}{% endif %}
+      <span class="muted">{{ '成功' if step.observation.ok else '失败' }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+<section class="card boundary">
+  <h2>边界</h2>
+  <p>{{ record.notice }}</p>
+</section>
+{% endblock %}

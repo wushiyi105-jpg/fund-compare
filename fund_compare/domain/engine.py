@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -14,12 +15,29 @@ from fund_compare.domain.model import (
     ModelConfigError,
     ModelOutputError,
     ModelTransportError,
+    chat_json,
     model_status,
+    now_iso,
     request_model_compare,
     validate_model_output,
 )
+from fund_compare.domain.plan import (
+    PlanError,
+    PlanStepLimitError,
+    run_plan,
+    validate_explanations,
+    validate_narrative,
+)
 from fund_compare.domain.render import render_markdown
-from fund_compare.domain.store import StoreError, get_by_case, get_by_id, save_card
+from fund_compare.domain.store import (
+    StoreError,
+    get_by_case,
+    get_by_id,
+    list_recent,
+    save_card,
+    stats,
+)
+from fund_compare.domain.tools import TOOL_STEP_LIMIT, TOOL_VERSION, build_registry
 
 REQUIRED_FIELDS = ("case_id", "title", "context", "facts", "sources", "user_focus")
 
@@ -133,6 +151,109 @@ def run_model_compare(case: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def capability_ledger(
+    hard_facts: dict[str, Any], plan: dict[str, Any], review: dict[str, Any]
+) -> list[dict[str, Any]]:
+    return [
+        {
+            "capability": "判断",
+            "model_role": "结合用户关注点，从候选差异中选择 2-6 项并给出 1-5 优先级",
+            "guard": "差异必须来自 candidates；覆盖至少一个用户关注点；数字逐字来自硬事实",
+            "evidence": {
+                "selected": [item["difference_id"] for item in review["items"]],
+                "candidate_count": review["candidate_count"],
+            },
+        },
+        {
+            "capability": "解释",
+            "model_role": "解释差异为何重要、取舍与不确定性，并说明来源如何支持",
+            "guard": (
+                "why_it_matters/tradeoff/source_note 长度上限；"
+                "explanations 与所选差异一一对应"
+            ),
+            "evidence": {"explanations": len(review.get("explanations", []))},
+        },
+        {
+            "capability": "生成",
+            "model_role": "生成摘要、逐项解释与叙述段落",
+            "guard": "summary ≤600 字；narrative 200-1200 字须逐条提到所选差异；禁用推荐类表述",
+            "evidence": {"summary_chars": len(review["summary"])},
+        },
+        {
+            "capability": "规划",
+            "model_role": "先选工具查档案/指标/差异/证据，再决定是否收敛出卡",
+            "guard": (
+                f"仅 {TOOL_VERSION} 注册表内工具；{TOOL_STEP_LIMIT} 步上限；"
+                "final 前至少一次成功工具调用；未知工具与非法参数可重试"
+            ),
+            "evidence": {
+                "step_count": plan["step_count"],
+                "tool_call_count": plan["tool_call_count"],
+                "failed_tool_count": plan["failed_tool_count"],
+            },
+        },
+    ]
+
+
+def run_agent_compare(case: dict[str, Any]) -> dict[str, Any]:
+    """Judge → explain → generate → plan, all inside one runtime-model task."""
+    validate_case(case)
+    hard_facts = _facts(case)
+    registry = build_registry(hard_facts)
+    result = run_plan(hard_facts, registry, chat_json)
+    raw_output = result["raw_output"]
+    review = validate_model_output(raw_output, hard_facts)
+    review = {
+        **review,
+        "explanations": result["explanations"],
+        "narrative": result["narrative"],
+    }
+    status = model_status()
+    plan = result["plan"]
+    prompt_digest = hashlib.sha256(
+        json.dumps(
+            {"case": hard_facts["hard_facts_sha256"], "tools": registry.specs()},
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    run = {
+        "run_id": str(uuid.uuid4()),
+        "provider": "openai-compatible",
+        "model": status.get("model", "unknown"),
+        "host": status.get("host", "unknown"),
+        "request_sha256": prompt_digest,
+        "output_sha256": review["output_sha256"],
+        "created_at": now_iso(),
+        "temperature": 0,
+        "mode": "agent",
+    }
+    return {
+        "schema_version": "0.3",
+        "case_id": case["case_id"].strip(),
+        "status": "model_compared",
+        "stage": "agent",
+        "artifact_kind": ARTIFACT_KIND,
+        "model_task": MODEL_TASK,
+        "input_sha256": canonical_digest(case),
+        "source_refs": source_refs(case),
+        "hard_facts": hard_facts,
+        "model_run": run,
+        "model_output": raw_output,
+        "comparison": review,
+        "explanations": result["explanations"],
+        "narrative": result["narrative"],
+        "plan": plan,
+        "capabilities": capability_ledger(hard_facts, plan, review),
+        "notice": (
+            "运行时模型先查工具再出卡：选择差异、解释取舍、生成叙述均由模型完成，"
+            "费率、回撤、夏普、占比与规模由规则复算。尚未保存，需用户显式确认。"
+            "不构成选基建议或投资建议。"
+        ),
+    }
+
+
 def _require(condition: bool, message: str) -> None:
     if not condition:
         raise ModelOutputError(message)
@@ -177,6 +298,39 @@ def confirm_card(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         "确认前硬事实被修改",
     )
     normalized = validate_model_output(document["model_output"], hard_facts)
+    stage = document.get("stage", "base")
+    agent_fields: dict[str, Any] = {}
+    if stage == "agent":
+        selected = [item["difference_id"] for item in normalized["items"]]
+        explanations = validate_explanations(document.get("explanations"), selected)
+        narrative = validate_narrative(document.get("narrative"), selected)
+        plan = document.get("plan")
+        _require(isinstance(plan, dict), "agent 对照卡缺少 plan")
+        trace = plan.get("trace")
+        _require(isinstance(trace, list) and bool(trace), "plan.trace 无效")
+        tool_steps = [
+            step for step in trace if isinstance(step, dict) and step.get("action") == "tool"
+        ]
+        _require(bool(tool_steps), "plan.trace 必须含工具调用")
+        _require(
+            any(step.get("ok") for step in tool_steps),
+            "plan.trace 必须至少有一次成功的工具调用",
+        )
+        _require(
+            plan.get("step_count") == len(trace),
+            "plan.step_count 与 trace 不一致",
+        )
+        _require(trace[-1].get("action") == "final", "plan.trace 最后一步必须是 final")
+        _require(
+            plan.get("tool_version") == TOOL_VERSION,
+            "plan.tool_version 与当前工具版本不一致",
+        )
+        agent_fields = {
+            "explanations": explanations,
+            "narrative": narrative,
+            "plan": plan,
+            "capabilities": document.get("capabilities", []),
+        }
     run = document["model_run"]
     _require(isinstance(run, dict), "model_run 无效")
     for key in ("run_id", "model", "host", "request_sha256", "output_sha256", "created_at"):
@@ -193,9 +347,10 @@ def confirm_card(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
             f"source_refs[{index}] 无效",
         )
     final = {
-        "schema_version": "0.2",
+        "schema_version": "0.3" if stage == "agent" else "0.2",
         "case_id": case_id.strip(),
         "status": "confirmed",
+        "stage": stage,
         "artifact_kind": ARTIFACT_KIND,
         "input_sha256": input_sha,
         "source_refs": sources,
@@ -203,6 +358,7 @@ def confirm_card(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         "model_run": run,
         "model_output": document["model_output"],
         "comparison": normalized,
+        **agent_fields,
         "notice": (
             "本对照卡由硬规则和运行时模型共同生成；费率、回撤、夏普、占比与规模由规则复算，"
             "模型负责结合用户关注点选择差异、解释取舍与来源。不构成选基建议或投资建议。"
@@ -257,18 +413,24 @@ __all__ = [
     "ModelConfigError",
     "ModelOutputError",
     "ModelTransportError",
+    "PlanError",
+    "PlanStepLimitError",
     "StoreError",
     "artifact_dir",
     "build_draft",
     "canonical_digest",
+    "capability_ledger",
     "confirm_card",
     "get_card",
     "get_card_by_id",
+    "list_recent",
     "load_case",
     "load_document",
     "model_status",
+    "run_agent_compare",
     "run_model_compare",
     "source_refs",
+    "stats",
     "validate_case",
     "write_artifacts",
 ]

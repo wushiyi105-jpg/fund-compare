@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}模型对照{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">模型对照</p>
+    <h1>一次任务完成判断、解释、生成与规划</h1>
+    <p class="lead small">先复算硬事实，再让运行时模型查工具、选差异、写解释。模型输出通过校验后才允许确认保存。</p>
+  </div>
+</section>
+
+<section class="card">
+  <label class="field-label" for="case-json">案例 JSON</label>
+  <textarea id="case-json" class="code-area" spellcheck="false">{{ sample_json }}</textarea>
+  <div class="form-row">
+    <button class="btn primary" id="run-btn" type="button">运行模型对照</button>
+    <a class="btn ghost" href="/help">查看字段说明</a>
+    <span class="muted" id="run-status"></span>
+  </div>
+  <p class="muted">模型状态：
+    {% if model_status.configured %}已配置 <code>{{ model_status.model }}</code>（{{ model_status.host }}）
+    {% else %}未配置（{{ model_status.reason }}）{% endif %}
+  </p>
+</section>
+
+<section id="result" class="hidden">
+  <div class="card" id="plan-card">
+    <h2>执行轨迹</h2>
+    <p class="muted" id="plan-meta"></p>
+    <ol class="trail" id="plan-list"></ol>
+  </div>
+  <div class="card">
+    <h2>对照摘要</h2>
+    <p class="summary" id="summary"></p>
+    <p class="muted" id="selection-meta"></p>
+  </div>
+  <div class="stack-list" id="diff-list"></div>
+  <div class="card"><h2>模型叙述</h2><p class="narrative" id="narrative"></p></div>
+  <div class="card">
+    <h2>确认与导出</h2>
+    <p class="muted">确认时会重新校验硬事实 SHA、模型输出 SHA、differences 与叙述约束。</p>
+    <div class="form-row">
+      <button class="btn primary" id="confirm-btn" type="button" disabled>确认并保存对照卡</button>
+      <span class="muted" id="confirm-status"></span>
+    </div>
+    <p id="downloads"></p>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/app.js"></script>{% endblock %}

@@ -4,9 +4,7 @@
 
 ## 当前阶段
 
-阶段 B 基础闭环已实现：规则先复算同类基金的费率、回撤、夏普、持有人结构、规模与排名，运行时 OpenAI 兼容模型结合用户关注点选择差异、解释含义/取舍/来源；用户显式确认后幂等保存并导出 JSON/Markdown 对照卡。CLI 与 Web 都能独立接任务、执行并返回结果；未配置模型、超时、非法输出或未知引用时显式失败，不伪造成功。
-
-最终自检与阶段 C 的多页 UI、四能力、容器及 85 分评分尚未开始；本仓不能标记为“自检完成”。
+阶段 C 已完成：在阶段 B 的单轮链路之上，本仓把「判断 → 解释 → 生成 → 规划」放进同一个运行时模型任务。模型先调用受控只读工具（案例档案、单只基金档案、指标排序、差异明细、证据原文），再选择差异、写逐项解释与不确定性、生成叙述段落，最后收敛为待确认对照卡。每次工具调用、参数、观察摘要与步数都写入执行轨迹；`final` 之前必须至少成功查过一次业务工具，最多 5 步。多页 UI（落地、工作台、列表、详情、模型对照、模型设置、帮助）与 BYOK 本机 Key 封存已完成。CLI 与 Web 都能独立接任务、执行并返回结果；未配置模型、超时、非法输出、未知工具或未知引用时显式失败，不伪造成功。
 
 ## 核心模型任务
 
@@ -31,15 +29,16 @@ python -m venv .venv
 pip install -e ".[dev]"
 python -m fund_compare intake --input examples/fund-compare-case.json --out facts.json
 python -m fund_compare compare --input examples/fund-compare-case.json --out comparison.json
-python -m fund_compare confirm --review comparison.json --out-dir artifacts
+python -m fund_compare agent --input examples/fund-compare-case.json --out agent.json
+python -m fund_compare confirm --review agent.json --out-dir artifacts
 python -m fund_compare show --case-id fund-compare-synthetic-001
 uvicorn fund_compare.iface.web:app --reload
 ```
 
-运行模型前按 `.env.example` 配置 `LLM_BASE_URL`、`LLM_MODEL`，可选 `LLM_API_KEY`、`LLM_TIMEOUT`。模型接口须兼容 OpenAI `POST /chat/completions`。`FUND_COMPARE_DB` 与 `FUND_COMPARE_ARTIFACT_DIR` 可覆盖默认存储位置。
+运行模型前按 `.env.example` 配置 `LLM_BASE_URL`、`LLM_MODEL`，可选 `LLM_API_KEY`、`LLM_TIMEOUT`；也可在 `/settings/ai` 保存本机配置，Key 以本机密钥流加密封装，页面只回掩码。模型接口须兼容 OpenAI `POST /chat/completions`。`FUND_COMPARE_DB`、`FUND_COMPARE_ARTIFACT_DIR`、`FUND_COMPARE_KEY_FILE` 可覆盖默认存储位置。
 
-- CLI：`intake` 只算硬事实；`compare` 调模型并写 `model_compared` 草稿；`confirm` 显式确认并幂等保存/导出；`show` 回读已确认对照卡。
-- Web：`GET /` 工作台；`POST /api/intake`、`POST /api/compare`、`POST /api/confirm`；`GET /api/cards/{case_id}` 回读；`/download/{id}.json|md` 下载；`GET /healthz`。
+- CLI：`intake` 只算硬事实；`compare` 调模型单轮并写草稿；`agent` 走工具+规划四能力链路；`confirm` 显式确认并幂等保存/导出；`show` 回读已确认对照卡。
+- Web：`/` 落地、`/app` 工作台、`/cases` 列表、`/cases/{id}` 详情、`/assistant` 模型对照、`/settings/ai` BYOK、`/help` 边界说明；`POST /api/intake`、`/api/compare`、`/api/agent`、`/api/confirm`、`/api/settings`；`GET /api/cards/{case_id}`、`/api/stats`、`/download/{id}.json|md`、`/healthz`。
 - 退出码：输入错误 2；模型未配置/端点失败/输出非法 3；确认失败 4。
 
 ## 输入样例

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}工作台{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">工作台</p>
+    <h1>今天先处理哪一类对照</h1>
+    <p class="lead small">已确认 {{ stats.cards }} 张对照卡，覆盖 {{ stats.cases }} 个案例。</p>
+  </div>
+  <a class="btn primary" href="/assistant">新对照</a>
+</section>
+
+<section class="grid four kpi">
+  <div class="kpi-box"><span>已确认对照卡</span><strong>{{ stats.cards }}</strong></div>
+  <div class="kpi-box"><span>覆盖案例</span><strong>{{ stats.cases }}</strong></div>
+  <div class="kpi-box"><span>模型</span><strong>{{ model_status.model if model_status.configured else '未配置' }}</strong></div>
+  <div class="kpi-box"><span>候选差异口径</span><strong>6 指标</strong></div>
+</section>
+
+<section class="two-col">
+  <article class="card">
+    <h2>当前任务</h2>
+    <p>粘贴一个同类基金案例，先出硬事实，再让模型查工具、选差异、写解释，确认后导出对照卡。</p>
+    <ol class="steps">
+      <li>校验案例：类别一致、来源齐全、截止日明确。</li>
+      <li>规则复算：费率、回撤、夏普、占比、规模、收益与排名。</li>
+      <li>模型规划：查档案 → 比指标 → 看差异与证据 → 收敛出卡。</li>
+      <li>人工确认：硬事实与模型输出 SHA 同时校验后才保存。</li>
+    </ol>
+    <a class="btn" href="/assistant">继续处理</a>
+  </article>
+  <article class="card">
+    <h2>最近确认</h2>
+    {% if recent %}
+    <ul class="recent">
+      {% for item in recent %}
+      <li>
+        <a href="/cases/{{ item.id }}">{{ item.case_id }}</a>
+        <span>{{ item.hard_facts.category }} · {{ item.hard_facts.as_of }}</span>
+        <span class="pill">{{ item.comparison.selected_count }} 项差异</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">还没有确认过的对照卡。先在模型对照页跑一份，再回来查看。</p>
+    {% endif %}
+  </article>
+</section>
+{% endblock %}

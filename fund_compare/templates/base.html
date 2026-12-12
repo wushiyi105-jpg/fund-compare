@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}基金同类对照{% endblock %} · fund-compare</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark">FC</span>
+      <span class="brand-text">基金同类对照<small>硬规则复算 · 运行时模型解释</small></span>
+    </a>
+    <nav class="nav">
+      <a href="/app" class="{% if page == 'app' %}active{% endif %}">工作台</a>
+      <a href="/cases" class="{% if page == 'cases' %}active{% endif %}">对照卡</a>
+      <a href="/assistant" class="{% if page == 'assistant' %}active{% endif %}">模型对照</a>
+      <a href="/settings/ai" class="{% if page == 'settings' %}active{% endif %}">模型设置</a>
+      <a href="/help" class="{% if page == 'help' %}active{% endif %}">帮助</a>
+    </nav>
+  </header>
+  <main class="shell">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="foot">
+    <span>fund-compare v{{ version }}</span>
+    <span>费率、回撤、夏普、占比与规模由规则复算；不构成选基或投资建议。</span>
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
