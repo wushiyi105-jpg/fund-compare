@@ -12,8 +12,6 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
 
-from fund_compare.domain.analysis import allowed_numbers
-
 MODEL_TASK = "结合用户关注点选择同类基金差异并解释来源"
 ARTIFACT_KIND = "同类基金差异对照卡"
 
@@ -154,29 +152,278 @@ def _strip_fence(text: str) -> str:
     return text
 
 
-def _numeric_values(text: str, hard_facts: dict[str, Any]) -> list[float]:
-    clean = text
-    for code in sorted(
-        {fund["code"] for fund in hard_facts["funds"]}, key=len, reverse=True
-    ):
-        clean = clean.replace(code, " ")
-    for source in hard_facts["sources"]:
-        clean = clean.replace(source["id"], " ")
-    clean = re.sub(r"[A-Za-z]+", " ", clean)
-    values = []
-    for token in re.findall(r"\d+(?:\.\d+)?", clean):
-        try:
-            values.append(float(token))
-        except ValueError:
+ADVICE_WORDS = (
+    "买入",
+    "卖出",
+    "加仓",
+    "减仓",
+    "评级",
+    "目标价",
+    "目标收益",
+    "推荐",
+    "建议申购",
+    "建议赎回",
+)
+
+NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+DATE_RE = re.compile(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}")
+METRIC_LABELS = {
+    "total_fee_rate": ("综合费率", "费率", "管理费率", "托管费率", "销售服务费率", "费用"),
+    "max_drawdown": ("最大回撤", "回撤"),
+    "sharpe_3y": ("三年夏普", "夏普", "夏普比率"),
+    "institutional_ratio": ("机构持有人占比", "机构占比", "持有人结构", "机构持有"),
+    "size_cny": ("基金规模", "规模", "资产规模"),
+    "annualized_3y_return": ("三年年化收益", "年化收益", "收益率", "收益"),
+}
+COUNT_LABELS = ("基金数量", "候选差异", "证据数量", "基金", "候选", "证据")
+ALL_LABEL_RULES = tuple(
+    (metric, label)
+    for metric, labels in METRIC_LABELS.items()
+    for label in labels
+) + tuple((None, label) for label in COUNT_LABELS)
+
+
+def _fund_atoms(
+    hard_facts: dict[str, Any], candidate: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    atoms: list[dict[str, Any]] = []
+    funds = hard_facts["funds"]
+    codes = {fund["code"] for fund in funds}
+    if candidate is not None:
+        codes = {candidate["lower"]["fund_code"], candidate["higher"]["fund_code"]}
+    metrics = (
+        ("total_fee_rate", "ratio"),
+        ("max_drawdown", "ratio"),
+        ("sharpe_3y", "score"),
+        ("institutional_ratio", "ratio"),
+        ("size_cny", "cny"),
+        ("annualized_3y_return", "ratio"),
+    )
+
+    def add(
+        label: str,
+        metric: str,
+        value: float,
+        unit: str,
+        fund: dict[str, Any],
+        kind: str,
+    ) -> None:
+        atoms.append(
+            {
+                "label": label,
+                "metric": metric,
+                "unit": unit,
+                "kind": kind,
+                "funds": {fund["code"], fund["name"], fund["source_id"]},
+                "values": {
+                    "raw": float(value),
+                    "pct": float(value) * 100,
+                    "bp": float(value) * 10000,
+                    "yi": float(value) / 100_000_000,
+                },
+            }
+        )
+
+    for fund in funds:
+        if fund["code"] not in codes:
             continue
-    return values
+        for metric_key, unit in metrics:
+            add(metric_key, metric_key, float(fund[metric_key]), unit, fund, "metric")
+        for key in ("management", "custody", "sales_service", "total"):
+            add(
+                "total_fee_rate",
+                "total_fee_rate",
+                float(fund["fee"][key]),
+                "ratio",
+                fund,
+                "fee_detail",
+            )
+        add(
+            "institutional_ratio",
+            "institutional_ratio",
+            float(fund["individual_ratio"]),
+            "ratio",
+            fund,
+            "holder_individual",
+        )
+    if candidate is not None:
+        for endpoint in (candidate["lower"], candidate["higher"]):
+            add(
+                candidate["metric"],
+                candidate["metric"],
+                float(endpoint["value"]),
+                candidate["gap"]["unit"],
+                {"code": endpoint["fund_code"], "name": endpoint["fund_name"], "source_id": ""},
+                "candidate_endpoint",
+            )
+        add(
+            candidate["metric"],
+            candidate["metric"],
+            float(candidate["gap"]["value"]),
+            candidate["gap"]["unit"],
+            {"code": "", "name": "", "source_id": ""},
+            "candidate_gap",
+        )
+    else:
+        for item in hard_facts["candidates"]:
+            add(
+                item["metric"],
+                item["metric"],
+                float(item["gap"]["value"]),
+                item["gap"]["unit"],
+                {
+                    "code": "",
+                    "name": "",
+                    "source_id": "",
+                },
+                "candidate_gap",
+            )
+    for count, label in (
+        (hard_facts["fund_count"], "基金数量"),
+        (hard_facts["candidate_count"], "候选差异"),
+        (hard_facts["evidence_count"], "证据数量"),
+    ):
+        atoms.append(
+            {
+                "label": "count",
+                "metric": "count",
+                "unit": "count",
+                "kind": "count",
+                "funds": set(),
+                "values": {"raw": float(count), "pct": 0.0, "bp": 0.0, "yi": 0.0},
+                "count_label": label,
+            }
+        )
+    return atoms
 
 
-def _guard_text(text: str, field: str, hard_facts: dict[str, Any]) -> None:
-    allowed = allowed_numbers(hard_facts)
-    for value in _numeric_values(text, hard_facts):
-        if not any(abs(value - allowed_value) <= 0.005 for allowed_value in allowed):
-            raise ModelOutputError(f"{field} 含未经硬事实支持的数字: {value}")
+def _fact_dates(hard_facts: dict[str, Any]) -> set[str]:
+    dates = {hard_facts["as_of"]}
+    for source in hard_facts["sources"]:
+        version = source["version"]
+        if DATE_RE.fullmatch(version):
+            dates.add(version)
+    return dates
+
+
+def _labels_near(window: str) -> tuple[set[str], set[str]]:
+    metrics: set[str] = set()
+    counts: set[str] = set()
+    for metric, label in ALL_LABEL_RULES:
+        if label in window:
+            if metric is None:
+                counts.add(label)
+            else:
+                metrics.add(metric)
+    return metrics, counts
+
+
+def _unit_near(text: str, end: int) -> str:
+    suffix = text[end: end + 14]
+    if "bp" in suffix or "基点" in suffix:
+        return "bp"
+    if "%" in suffix or "％" in suffix or "百分之" in suffix:
+        return "pct"
+    if "个百分点" in suffix:
+        return "point"
+    if "亿" in suffix:
+        return "yi"
+    return "raw"
+
+
+def _value_allowed(token: float, atom: dict[str, Any], unit: str) -> bool:
+    key = "pct" if unit == "point" else unit
+    value = float(atom["values"].get(key, atom["values"]["raw"]))
+    tolerance = max(0.006, abs(value) * 0.0005)
+    return abs(token - value) <= tolerance
+
+
+def _fund_codes_near(window: str, hard_facts: dict[str, Any]) -> set[str]:
+    codes: set[str] = set()
+    for fund in hard_facts["funds"]:
+        if fund["code"] in window or fund["name"] in window:
+            codes.add(fund["code"])
+    return codes
+
+
+def _guard_text(
+    text: Any,
+    field: str,
+    hard_facts: dict[str, Any],
+    candidate: dict[str, Any] | None = None,
+) -> None:
+    if not isinstance(text, str):
+        return
+    advice = [word for word in ADVICE_WORDS if word in text]
+    if advice:
+        raise ModelOutputError(f"{field} 含投资建议措辞: {','.join(advice)}")
+    date_spans: list[tuple[int, int]] = []
+    for match in DATE_RE.finditer(text):
+        value = match.group(0)
+        if value not in _fact_dates(hard_facts):
+            raise ModelOutputError(f"{field} 含未经硬事实支持的日期: {value}")
+        date_spans.append((match.start(), match.end()))
+    atoms = _fund_atoms(hard_facts, candidate)
+    for match in NUMBER_RE.finditer(text):
+        if any(start <= match.start() < end for start, end in date_spans):
+            continue
+        token = match.group(0)
+        value = float(token)
+        if token.isdigit() and 1900 <= int(token) <= 2100:
+            continue
+        window = text[max(0, match.start() - 55): match.end() + 55]
+        metric_labels, count_labels = _labels_near(window)
+        unit = _unit_near(text, match.end())
+        if not metric_labels and not count_labels:
+            if unit in {"pct", "bp", "point", "yi"}:
+                raise ModelOutputError(f"{field} 的数字未绑定指标、基金、单位或来源: {token}")
+            continue
+        if metric_labels:
+            allowed = [
+                atom
+                for atom in atoms
+                if atom["kind"] != "count" and atom["metric"] in metric_labels
+            ]
+        else:
+            allowed = [atom for atom in atoms if atom["kind"] == "count"]
+        if candidate is not None:
+            allowed = [
+                atom
+                for atom in allowed
+                if atom["kind"] == "count" or atom["metric"] == candidate["metric"]
+            ]
+        codes = _fund_codes_near(window, hard_facts)
+        if codes:
+            allowed = [atom for atom in allowed if atom["funds"] & codes]
+        if not allowed:
+            raise ModelOutputError(f"{field} 的声明未绑定到候选差异的指标、基金与来源: {token}")
+        if not any(_value_allowed(value, atom, unit) for atom in allowed):
+            raise ModelOutputError(f"{field} 含未经硬事实支持的数字: {token}")
+
+
+def _guard_source_note(text: str, field: str, candidate: dict[str, Any]) -> None:
+    source_ids = {source["id"] for source in candidate["sources"]}
+    source_names: set[str] = set()
+    for source in candidate["sources"]:
+        name = source["name"]
+        source_names.add(name)
+        source_names.add(name.split("（")[0].strip())
+        source_names.add(name.replace("合成基金", "").split("（")[0].strip())
+    if any(source_id in text for source_id in source_ids):
+        return
+    if any(name and name in text for name in source_names):
+        return
+    raise ModelOutputError(f"{field} 必须说明候选差异的真实来源")
+
+
+def validate_text_guard(
+    text: Any,
+    field: str,
+    hard_facts: dict[str, Any],
+    candidate: dict[str, Any] | None = None,
+) -> None:
+    """Public wrapper used by the plan validator for model-authored text."""
+    _guard_text(text, field, hard_facts, candidate)
 
 
 def validate_model_output(output: Any, hard_facts: dict[str, Any]) -> dict[str, Any]:
@@ -185,6 +432,7 @@ def validate_model_output(output: Any, hard_facts: dict[str, Any]) -> dict[str, 
     summary = output.get("summary")
     if not isinstance(summary, str) or not summary.strip() or len(summary) > 600:
         raise ModelOutputError("summary 必须是非空字符串且不超过 600 字")
+    _guard_text(summary, "summary", hard_facts)
     items = output.get("items")
     if not isinstance(items, list) or not (2 <= len(items) <= 6):
         raise ModelOutputError("items 必须是 2-6 项的数组")
@@ -218,7 +466,9 @@ def validate_model_output(output: Any, hard_facts: dict[str, Any]) -> dict[str, 
             if not isinstance(value, str) or not value.strip() or len(value) > limit:
                 raise ModelOutputError(f"{difference_id}.{field} 必须是非空字符串且不超过{limit}字")
             fields[field] = value.strip()
-            _guard_text(fields[field], f"{difference_id}.{field}", hard_facts)
+            _guard_text(fields[field], f"{difference_id}.{field}", hard_facts, candidate)
+            if field == "source_note":
+                _guard_source_note(fields[field], f"{difference_id}.{field}", candidate)
         _guard_text(summary, "summary", hard_facts)
         source_refs = item.get("source_refs")
         if not isinstance(source_refs, list) or not source_refs:
@@ -259,6 +509,14 @@ def validate_model_output(output: Any, hard_facts: dict[str, Any]) -> dict[str, 
                 "higher": candidate["higher"],
                 "gap": candidate["gap"],
                 "evidence": evidence,
+                "fact_binding": {
+                    "metric": candidate["metric"],
+                    "metric_label": candidate["metric_label"],
+                    "unit": candidate["gap"]["unit"],
+                    "lower_fund": candidate["lower"]["fund_code"],
+                    "higher_fund": candidate["higher"]["fund_code"],
+                    "source_ids": candidate["source_ids"],
+                },
             }
         )
     focus = set(hard_facts["user_focus"])
@@ -354,4 +612,5 @@ __all__ = [
     "probe_model",
     "request_model_compare",
     "validate_model_output",
+    "validate_text_guard",
 ]

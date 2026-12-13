@@ -27,6 +27,7 @@ from fund_compare.domain.plan import (
     run_plan,
     validate_explanations,
     validate_narrative,
+    validate_plan,
 )
 from fund_compare.domain.render import render_markdown
 from fund_compare.domain.store import (
@@ -144,6 +145,7 @@ def run_model_compare(case: dict[str, Any]) -> dict[str, Any]:
         "model_run": result["model_run"],
         "model_output": result["model_output"],
         "comparison": result["comparison"],
+        "input_case": case,
         "notice": (
             "模型结果已通过 schema、优先级、来源和数字校验，但尚未正式保存；"
             "必须由用户显式确认后才写入本地对照卡库。"
@@ -228,6 +230,9 @@ def run_agent_compare(case: dict[str, Any]) -> dict[str, Any]:
         "created_at": now_iso(),
         "temperature": 0,
         "mode": "agent",
+        "plan_sha256": plan["plan_sha256"],
+        "step_count": plan["step_count"],
+        "tool_call_count": plan["tool_call_count"],
     }
     return {
         "schema_version": "0.3",
@@ -245,6 +250,7 @@ def run_agent_compare(case: dict[str, Any]) -> dict[str, Any]:
         "explanations": result["explanations"],
         "narrative": result["narrative"],
         "plan": plan,
+        "input_case": case,
         "capabilities": capability_ledger(hard_facts, plan, review),
         "notice": (
             "运行时模型先查工具再出卡：选择差异、解释取舍、生成叙述均由模型完成，"
@@ -272,16 +278,20 @@ def confirm_card(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     required = (
         "case_id",
         "status",
+        "stage",
         "input_sha256",
         "source_refs",
         "hard_facts",
         "model_run",
         "model_output",
+        "input_case",
     )
     for key in required:
         if key not in document:
             raise ModelOutputError(f"对照文件缺少字段: {key}")
     _require(document["status"] == "model_compared", "只能确认 model_compared 状态的结果")
+    stage = document["stage"]
+    _require(stage in {"base", "agent"}, "stage 必须是 base 或 agent")
     case_id = document["case_id"]
     _require(isinstance(case_id, str) and bool(case_id.strip()), "case_id 无效")
     input_sha = document["input_sha256"]
@@ -293,44 +303,72 @@ def confirm_card(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         and len(hard_facts["hard_facts_sha256"]) == 64,
         "hard_facts_sha256 无效",
     )
+    case = document["input_case"]
+    try:
+        validate_case(case)
+        recomputed = _facts(case)
+    except CaseValidationError as exc:
+        raise ModelOutputError(f"input_case 无法复算: {exc}") from exc
+    _require(canonical_digest(case) == input_sha, "input_case 与 input_sha256 不一致")
+    _require(source_refs(case) == document["source_refs"], "input_case 与来源引用不一致")
+    _require(recomputed == hard_facts, "确认前硬事实被修改")
     _require(
         hard_facts["hard_facts_sha256"] == _hard_facts_digest(hard_facts),
         "确认前硬事实被修改",
     )
-    normalized = validate_model_output(document["model_output"], hard_facts)
-    stage = document.get("stage", "base")
-    agent_fields: dict[str, Any] = {}
+
+    model_output = document["model_output"]
+    _require(isinstance(model_output, dict), "model_output 必须是对象")
+    normalized = validate_model_output(model_output, hard_facts)
     if stage == "agent":
+        _require(
+            set(model_output)
+            <= {"summary", "items", "explanations", "narrative", "action", "reason"},
+            "agent model_output 含未授权字段",
+        )
+        _require(model_output.get("action") == "final", "agent model_output 必须来自 final")
         selected = [item["difference_id"] for item in normalized["items"]]
-        explanations = validate_explanations(document.get("explanations"), selected)
-        narrative = validate_narrative(document.get("narrative"), selected)
+        explanations = validate_explanations(
+            model_output.get("explanations"), selected, hard_facts
+        )
+        narrative = validate_narrative(model_output.get("narrative"), selected, hard_facts)
+        _require(
+            document.get("explanations") == explanations,
+            "顶层 explanations 与模型输出不一致，拒绝保存未经校验的解释",
+        )
+        _require(
+            document.get("narrative") == narrative,
+            "顶层 narrative 与模型输出不一致，拒绝保存未经校验的正文",
+        )
         plan = document.get("plan")
         _require(isinstance(plan, dict), "agent 对照卡缺少 plan")
-        trace = plan.get("trace")
-        _require(isinstance(trace, list) and bool(trace), "plan.trace 无效")
-        tool_steps = [
-            step for step in trace if isinstance(step, dict) and step.get("action") == "tool"
-        ]
-        _require(bool(tool_steps), "plan.trace 必须含工具调用")
+        registry = build_registry(hard_facts)
+        try:
+            validate_plan(plan, registry, selected, hard_facts)
+        except PlanError as exc:
+            raise ModelOutputError(str(exc)) from exc
+        run = document["model_run"]
+        _require(isinstance(run, dict), "model_run 无效")
+        _require(run.get("plan_sha256") == plan.get("plan_sha256"), "plan 在确认前被修改")
+        _require(run.get("step_count") == plan.get("step_count"), "step_count 在确认前被修改")
         _require(
-            any(step.get("ok") for step in tool_steps),
-            "plan.trace 必须至少有一次成功的工具调用",
-        )
-        _require(
-            plan.get("step_count") == len(trace),
-            "plan.step_count 与 trace 不一致",
-        )
-        _require(trace[-1].get("action") == "final", "plan.trace 最后一步必须是 final")
-        _require(
-            plan.get("tool_version") == TOOL_VERSION,
-            "plan.tool_version 与当前工具版本不一致",
+            run.get("tool_call_count") == plan.get("tool_call_count"),
+            "tool_call_count 在确认前被修改",
         )
         agent_fields = {
             "explanations": explanations,
             "narrative": narrative,
             "plan": plan,
-            "capabilities": document.get("capabilities", []),
+            "capabilities": capability_ledger(hard_facts, plan, normalized),
         }
+    else:
+        for key in ("plan", "explanations", "narrative"):
+            _require(not document.get(key), f"base 复核不得携带 {key}")
+        _require(
+            set(model_output) <= {"summary", "items"},
+            "base model_output 含未授权字段",
+        )
+        agent_fields = {}
     run = document["model_run"]
     _require(isinstance(run, dict), "model_run 无效")
     for key in ("run_id", "model", "host", "request_sha256", "output_sha256", "created_at"):
@@ -355,8 +393,9 @@ def confirm_card(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         "input_sha256": input_sha,
         "source_refs": sources,
         "hard_facts": hard_facts,
+        "input_case": case,
         "model_run": run,
-        "model_output": document["model_output"],
+        "model_output": model_output,
         "comparison": normalized,
         **agent_fields,
         "notice": (

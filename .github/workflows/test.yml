@@ -29,6 +29,29 @@ jobs:
         run: python -m compileall -q fund_compare tests
       - name: Test
         run: pytest -q --junitxml=junit.xml
+      - name: Verify synthetic model evidence
+        run: |
+          python - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("test-evidence/stage-c")
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          assert manifest["same_input"] is True
+          assert manifest["different_model_outputs"] is True
+          assert len(manifest["formal_object_ids"]) == 2
+          assert manifest["formal_object_ids"][0] != manifest["formal_object_ids"][1]
+          assert manifest["selected_a"] != manifest["selected_b"]
+          assert manifest["recovery"]["failed_tool_count"] == 1
+          for rel, digest in manifest["files"].items():
+              path = root / rel
+              assert path.exists(), rel
+              assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, rel
+          for stem in ("a", "b"):
+              assert (root / stem / "fund-compare-synthetic-001-差异对照卡.md").exists()
+              assert (root / stem / "fund-compare-synthetic-001-差异对照卡.json").exists()
+          base = pathlib.Path("test-evidence/fund-compare-synthetic-http.json")
+          assert base.exists(), "missing base synthetic evidence"
+          print("repair-evidence-ok", manifest["formal_object_ids"])
+          PY
       - name: Build wheel
         run: python -m pip wheel . --no-deps -w dist
       - name: Wheel external install and business smoke
@@ -57,5 +80,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: synthetic-evidence-${{ matrix.python-version }}
-          path: test-evidence/*.json
+          path: test-evidence
           if-no-files-found: warn

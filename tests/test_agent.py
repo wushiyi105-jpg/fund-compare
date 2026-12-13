@@ -1,20 +1,25 @@
 """Agent-path tests: tools, plan protocol, explanations, narrative and confirm guards."""
 from __future__ import annotations
 
+import copy
 import json
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import valid_model_output_b
 from fastapi.testclient import TestClient
 
+from fund_compare.domain.analysis import compute_hard_facts
 from fund_compare.domain.engine import (
     ModelOutputError,
     confirm_card,
+    get_card,
     run_agent_compare,
     write_artifacts,
 )
-from fund_compare.domain.plan import PlanError, PlanStepLimitError
+from fund_compare.domain.plan import PlanError, PlanStepLimitError, run_plan
 from fund_compare.domain.tools import ToolError, build_registry
 from fund_compare.iface.web import app as web_app
 
@@ -97,6 +102,39 @@ def final_payload() -> dict[str, Any]:
     }
 
 
+def final_payload_b() -> dict[str, Any]:
+    output = valid_model_output_b()
+    return {
+        "action": "final",
+        "summary": output["summary"],
+        "items": output["items"],
+        "explanations": [
+            {
+                "difference_id": "DIFF_FEE",
+                "why": (
+                    "费率差异是长期持有中最确定的一类成本差异，"
+                    "用户明确关注费率，因此仍然放在最高优先级。"
+                ),
+                "uncertainty": "费率口径可能随销售渠道与持有期限变化，需要按实际申购路径复核。",
+            },
+            {
+                "difference_id": "DIFF_SIZE",
+                "why": "规模差异会影响大额申赎的冲击成本，需要结合客户结构与策略容量理解。",
+                "uncertainty": "规模数据是截面值，后续净申购与赎回可能改变现有流动性条件。",
+            },
+        ],
+        "narrative": (
+            "本卡先由规则复算三只同类基金的费用、回撤、夏普、持有人结构与规模，再由模型选择差异。"
+            "第一个差异 DIFF_FEE 说明成本差距，适合作为长期持有的基础核对项；"
+            "第二个差异 DIFF_SIZE 说明规模与流动性条件，需要结合大额申赎情景理解。"
+            "两项差异都附有来源与证据编号，可以逐条回到产品资料概要核对；"
+            "规模更大不必然代表更优，差异存在也不等于结论成立，"
+            "仍要结合用户自身的期限、风险承受与资金安排判断。"
+            "本卡只做同类横向对照，不做跨类别比较，也不给出任何买卖取向。"
+        ),
+    }
+
+
 def tool_payload(tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "action": "tool",
@@ -108,6 +146,12 @@ def tool_payload(tool: str, args: dict[str, Any] | None = None) -> dict[str, Any
 
 def queue(server: Any, *replies: dict[str, Any]) -> None:
     server.contents = [json.dumps(reply, ensure_ascii=False) for reply in replies]
+
+
+def json_digest(value: Any) -> str:
+    return sha256(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 def test_agent_runs_tools_then_returns_full_card(
@@ -222,6 +266,197 @@ def test_confirm_rejects_narrative_tampered_after_model(
     document["narrative"] = document["narrative"] + "建议直接买入第一只。"
     with pytest.raises(ModelOutputError):
         confirm_card(document)
+
+
+def test_confirm_rejects_tampered_explanations_and_writes_nothing(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
+    queue(model_endpoint, tool_payload("case_profile"), final_payload())
+    document = run_agent_compare(sample())
+    document["explanations"][0]["why"] = (
+        "这是一段被替换的解释，应该被确认门禁拒绝而不能写入正式库。" * 3
+    )
+    with pytest.raises(ModelOutputError, match="explanations"):
+        confirm_card(document)
+    assert get_card(sample()["case_id"]) is None
+
+
+def test_confirm_rejects_rehashed_plan_observation_and_counters(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
+    queue(model_endpoint, tool_payload("case_profile"), final_payload())
+    document = run_agent_compare(sample())
+    tampered = copy.deepcopy(document)
+    trace = tampered["plan"]["trace"]
+    trace[0]["observation"]["data"]["case_id"] = "TAMPERED-CASE"
+    trace[0]["observation_sha256"] = json_digest(trace[0]["observation"])
+    tampered["plan"]["plan_sha256"] = json_digest(trace)
+    tampered["model_run"]["plan_sha256"] = tampered["plan"]["plan_sha256"]
+    with pytest.raises(ModelOutputError, match="重放"):
+        confirm_card(tampered)
+    assert get_card(sample()["case_id"]) is None
+
+    tampered = copy.deepcopy(document)
+    tampered["plan"]["tool_call_count"] += 1
+    with pytest.raises(ModelOutputError, match="tool_call_count"):
+        confirm_card(tampered)
+    assert get_card(sample()["case_id"]) is None
+
+
+def test_confirm_rejects_stage_downgrade(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
+    queue(model_endpoint, tool_payload("case_profile"), final_payload())
+    document = run_agent_compare(sample())
+    tampered = copy.deepcopy(document)
+    tampered["stage"] = "base"
+    with pytest.raises(ModelOutputError, match="base"):
+        confirm_card(tampered)
+    assert get_card(sample()["case_id"]) is None
+
+
+def test_confirm_rejects_number_from_another_metric(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
+    queue(model_endpoint, tool_payload("case_profile"), final_payload())
+    document = run_agent_compare(sample())
+    tampered = copy.deepcopy(document)
+    tampered["model_output"]["items"][0]["why_it_matters"] = (
+        "用户关注综合费率，但这里写成最大回撤 28.60% 的事实，应被指标绑定门禁拒绝。"
+    )
+    with pytest.raises(ModelOutputError, match="28.60"):
+        confirm_card(tampered)
+    assert get_card(sample()["case_id"]) is None
+
+
+def test_stage_c_two_outputs_and_recovery_evidence(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = sample()
+    out = ROOT / "test-evidence" / "stage-c"
+    out.mkdir(parents=True, exist_ok=True)
+    turns_a = [
+        tool_payload("case_profile"),
+        tool_payload("difference_detail", {"difference_id": "DIFF_FEE"}),
+        final_payload(),
+    ]
+    turns_b = [
+        tool_payload("case_profile"),
+        tool_payload("difference_detail", {"difference_id": "DIFF_FEE"}),
+        final_payload_b(),
+    ]
+    queue(model_endpoint, *turns_a, *turns_b)
+
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "a.db"))
+    doc_a = run_agent_compare(case)
+    requests_a = list(model_endpoint.requests[:3])
+    record_a, created_a = confirm_card(doc_a)
+    assert created_a is True
+
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "b.db"))
+    doc_b = run_agent_compare(case)
+    requests_b = list(model_endpoint.requests[3:])
+    record_b, created_b = confirm_card(doc_b)
+    assert created_b is True
+    assert doc_a["input_sha256"] == doc_b["input_sha256"]
+    assert doc_a["model_run"]["output_sha256"] != doc_b["model_run"]["output_sha256"]
+    assert record_a["id"] != record_b["id"]
+    assert [item["difference_id"] for item in doc_a["comparison"]["items"]] != [
+        item["difference_id"] for item in doc_b["comparison"]["items"]
+    ]
+
+    _json_a, md_a = write_artifacts(record_a, out / "a")
+    _json_b, md_b = write_artifacts(record_b, out / "b")
+    files = {
+        "input.json": case,
+        "doc-a.json": doc_a,
+        "doc-b.json": doc_b,
+        "record-a.json": record_a,
+        "record-b.json": record_b,
+        "requests-responses.json": {
+            "a": {
+                "requests": requests_a,
+                "responses": turns_a,
+            },
+            "b": {
+                "requests": requests_b,
+                "responses": turns_b,
+            },
+        },
+    }
+    for name, value in files.items():
+        (out / name).write_text(
+            json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+    hard = compute_hard_facts(case)
+    recovery_turns = [
+        tool_payload("fund_ranking", {"metric": "fee"}),
+        tool_payload("case_profile"),
+        final_payload(),
+    ]
+
+    def recovery_chat(_: Any) -> dict[str, Any]:
+        return recovery_turns.pop(0)
+
+    recovery = run_plan(hard, build_registry(hard), recovery_chat)
+    recovery_path = out / "recovery.json"
+    recovery_path.write_text(
+        json.dumps(
+            {
+                "failed_then_recovered": recovery["plan"]["failed_tool_count"] == 1,
+                "plan": recovery["plan"],
+                "selected": [item["difference_id"] for item in recovery["review"]["items"]],
+            },
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    manifest_files = {}
+    for path in sorted(out.rglob("*")):
+        if path.is_file() and path.name != "manifest.json":
+            manifest_files[path.relative_to(out).as_posix()] = sha256(
+                path.read_bytes()
+            ).hexdigest()
+    manifest = {
+        "task_id": "next40-02-fund-compare-fix-bb621cd-20261214",
+        "base_delivery": "bb621cd52a15d0b07d516bb397140528fd74cc2a",
+        "input_sha256": doc_a["input_sha256"],
+        "same_input": doc_a["input_sha256"] == doc_b["input_sha256"],
+        "different_model_outputs": (
+            doc_a["model_run"]["output_sha256"] != doc_b["model_run"]["output_sha256"]
+        ),
+        "selected_a": [item["difference_id"] for item in doc_a["comparison"]["items"]],
+        "selected_b": [item["difference_id"] for item in doc_b["comparison"]["items"]],
+        "plan_a_sha256": doc_a["plan"]["plan_sha256"],
+        "plan_b_sha256": doc_b["plan"]["plan_sha256"],
+        "formal_object_ids": [record_a["id"], record_b["id"]],
+        "markdown_sha256": {
+            "a": sha256(md_a.read_bytes()).hexdigest(),
+            "b": sha256(md_b.read_bytes()).hexdigest(),
+        },
+        "recovery": {
+            "failed_tool_count": recovery["plan"]["failed_tool_count"],
+            "tool_call_count": recovery["plan"]["tool_call_count"],
+        },
+        "files": manifest_files,
+    }
+    (out / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    assert recovery["plan"]["failed_tool_count"] == 1
+    assert manifest["same_input"] is True
+    assert manifest["different_model_outputs"] is True
 
 
 def test_tool_registry_rejects_bad_arguments(tmp_path: Path) -> None:

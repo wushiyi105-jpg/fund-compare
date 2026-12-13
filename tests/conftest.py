@@ -51,6 +51,35 @@ def valid_model_output() -> dict[str, Any]:
     }
 
 
+def valid_model_output_b() -> dict[str, Any]:
+    return {
+        "summary": (
+            "三只基金在综合费率与规模上的差异需要分开核对，"
+            "低费率与规模稳定性可能对应不同的持有体验。"
+        ),
+        "items": [
+            {
+                "difference_id": "DIFF_FEE",
+                "priority": 5,
+                "why_it_matters": "用户关注综合费率，费率差异会影响长期持有中的成本空间。",
+                "tradeoff": "费率更低不等于未来收益更高，仍需结合风险与投资目标核对。",
+                "source_note": "综合费率取自产品资料概要，按管理费、托管费和销售服务费合计。",
+                "source_refs": ["S1", "S2"],
+                "evidence_refs": ["E:total_fee_rate:J002", "E:total_fee_rate:J003"],
+            },
+            {
+                "difference_id": "DIFF_SIZE",
+                "priority": 4,
+                "why_it_matters": "规模差异会影响申赎冲击与流动性管理，需结合持有人结构理解。",
+                "tradeoff": "规模大小不能单独判断优劣，需结合策略容量与客户结构核对。",
+                "source_note": "规模取自产品资料概要，按案例截止日的份额与净值口径核对。",
+                "source_refs": ["S1", "S2"],
+                "evidence_refs": ["E:size_cny:J003", "E:size_cny:J002"],
+            },
+        ],
+    }
+
+
 class ModelHandler(BaseHTTPRequestHandler):
     server: SyntheticModelServer
 
