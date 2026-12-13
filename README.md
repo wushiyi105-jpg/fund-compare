@@ -78,4 +78,4 @@ tests/          契约、模型门禁、CLI/Web 流程测试
 
 ## 作者
 
-大钊 · GitHub @wushiyi105-jpg · 17382987315
+Evelyn Sinclair · GitHub @wuEvelyn Sinclair105-jpg · BeatrizHeinbach@outlook.com

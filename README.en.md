@@ -40,4 +40,4 @@ Configure `LLM_BASE_URL` and `LLM_MODEL` before running the model; `LLM_API_KEY`
 
 ## Author
 
-Dazhao · GitHub @wushiyi105-jpg · 17382987315
+Evelyn Sinclair · GitHub @wuEvelyn Sinclair105-jpg · BeatrizHeinbach@outlook.com
