@@ -78,4 +78,4 @@ tests/          契约、模型门禁、CLI/Web 流程测试
 
 ## 作者
 
-Arabella Windsor · GitHub @wuArabella Windsor105-jpg · BeatrizHeinbach@outlook.com
+Arabella Windsor · GitHub @wushiyi105-jpg · BeatrizHeinbach@outlook.com
