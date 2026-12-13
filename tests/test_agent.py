@@ -19,6 +19,7 @@ from fund_compare.domain.engine import (
     run_agent_compare,
     write_artifacts,
 )
+from fund_compare.domain.model import validate_text_guard
 from fund_compare.domain.plan import PlanError, PlanStepLimitError, run_plan
 from fund_compare.domain.tools import ToolError, build_registry
 from fund_compare.iface.web import app as web_app
@@ -152,6 +153,21 @@ def json_digest(value: Any) -> str:
     return sha256(
         json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+
+
+def sync_plan_meta(
+    document: dict[str, Any], trace: list[dict[str, Any]], tool_calls: int, failed: int
+) -> None:
+    plan = document["plan"]
+    plan["trace"] = trace
+    plan["step_count"] = len(trace)
+    plan["tool_call_count"] = tool_calls
+    plan["failed_tool_count"] = failed
+    plan["plan_sha256"] = json_digest(trace)
+    run = document["model_run"]
+    run["plan_sha256"] = plan["plan_sha256"]
+    run["step_count"] = plan["step_count"]
+    run["tool_call_count"] = plan["tool_call_count"]
 
 
 def test_agent_runs_tools_then_returns_full_card(
@@ -329,6 +345,118 @@ def test_confirm_rejects_number_from_another_metric(
         "用户关注综合费率，但这里写成最大回撤 28.60% 的事实，应被指标绑定门禁拒绝。"
     )
     with pytest.raises(ModelOutputError, match="28.60"):
+        confirm_card(tampered)
+    assert get_card(sample()["case_id"]) is None
+
+
+def test_text_guard_binds_nearest_fund_and_operation_days() -> None:
+    facts = compute_hard_facts(sample())
+    validate_text_guard(
+        "J002综合费率为1.5%，J003综合费率为2.1%；近3年，持有30天。",
+        "summary",
+        facts,
+    )
+    with pytest.raises(ModelOutputError, match="2.1"):
+        validate_text_guard(
+            "J002综合费率为2.1%，J003综合费率为1.5%。", "summary", facts
+        )
+    with pytest.raises(ModelOutputError, match="3.2"):
+        validate_text_guard("J002规模为3.2亿元。", "summary", facts)
+
+
+def test_confirm_rejects_reversed_fund_value(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
+    queue(model_endpoint, tool_payload("case_profile"), final_payload())
+    document = run_agent_compare(sample())
+    tampered = copy.deepcopy(document)
+    tampered["model_output"]["summary"] = "J002 综合费率为 2.1%，需要核对。"
+    with pytest.raises(ModelOutputError, match="2.1"):
+        confirm_card(tampered)
+    assert get_card(sample()["case_id"]) is None
+
+
+def test_confirm_rejects_final_only_plan_with_synced_metadata(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
+    queue(model_endpoint, tool_payload("case_profile"), final_payload())
+    document = run_agent_compare(sample())
+    tampered = copy.deepcopy(document)
+    final = copy.deepcopy(tampered["plan"]["trace"][-1])
+    final["step"] = 1
+    sync_plan_meta(tampered, [final], 0, 0)
+    with pytest.raises(ModelOutputError, match="final 之前"):
+        confirm_card(tampered)
+    assert get_card(sample()["case_id"]) is None
+
+
+def test_confirm_rejects_all_failed_tool_plan_with_synced_metadata(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
+    queue(model_endpoint, tool_payload("case_profile"), final_payload())
+    document = run_agent_compare(sample())
+    tampered = copy.deepcopy(document)
+    registry = build_registry(compute_hard_facts(sample()))
+    try:
+        registry.call("metric_compare", {"metric": "ZZZ"})
+    except ToolError as exc:
+        failed = {
+            "ok": False,
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "available": exc.available,
+            },
+        }
+    failed_step = copy.deepcopy(tampered["plan"]["trace"][0])
+    failed_step.update(
+        {
+            "step": 1,
+            "tool": "metric_compare",
+            "args": {"metric": "ZZZ"},
+            "reason": "先查错误指标代码",
+            "ok": False,
+            "observation": failed,
+            "observation_sha256": json_digest(failed),
+        }
+    )
+    final = copy.deepcopy(tampered["plan"]["trace"][-1])
+    final["step"] = 2
+    sync_plan_meta(tampered, [failed_step, final], 1, 1)
+    with pytest.raises(ModelOutputError, match="至少包含一次重放成功"):
+        confirm_card(tampered)
+    assert get_card(sample()["case_id"]) is None
+
+
+def test_confirm_rejects_actual_six_step_plan_with_synced_metadata(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FUND_COMPARE_DB", str(tmp_path / "cards.db"))
+    queue(model_endpoint, tool_payload("case_profile"), final_payload())
+    document = run_agent_compare(sample())
+    tampered = copy.deepcopy(document)
+    registry = build_registry(compute_hard_facts(sample()))
+    observation = {"ok": True, "data": registry.call("case_profile", {})}
+    steps = [
+        {
+            "step": index,
+            "action": "tool",
+            "tool": "case_profile",
+            "args": {},
+            "reason": "补充核对",
+            "ok": True,
+            "observation": observation,
+            "observation_sha256": json_digest(observation),
+        }
+        for index in range(1, 6)
+    ]
+    final = copy.deepcopy(tampered["plan"]["trace"][-1])
+    final["step"] = 6
+    sync_plan_meta(tampered, [*steps, final], 5, 0)
+    with pytest.raises(ModelOutputError, match="实际步数超过"):
         confirm_card(tampered)
     assert get_card(sample()["case_id"]) is None
 

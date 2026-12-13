@@ -264,6 +264,7 @@ def validate_plan(
     _require(plan.get("max_steps") == TOOL_STEP_LIMIT, "plan.max_steps 与工具步数上限不一致")
     _require(plan.get("stop_reason") == "final", "plan.stop_reason 必须是 final")
     _require(plan.get("step_count") == len(trace), "plan.step_count 与 trace 不一致")
+    _require(len(trace) <= TOOL_STEP_LIMIT, "plan.trace 实际步数超过工具步数上限")
     _require(plan.get("plan_sha256") == _json_digest(trace), "plan 摘要与 trace 不一致")
 
     tool_steps: list[dict[str, Any]] = []
@@ -319,6 +320,9 @@ def validate_plan(
         else:
             raise PlanError(f"第 {index} 步 action 必须是 tool 或 final")
     _require(final_steps == 1, "plan.trace 必须且只能有一个 final")
+    _require(bool(tool_steps), "final 之前必须至少调用一次业务工具")
+    successful_steps = [step for step in tool_steps if step.get("ok") is True]
+    _require(bool(successful_steps), "plan 必须至少包含一次重放成功的业务工具")
     failed_steps = [step for step in tool_steps if not step.get("ok")]
     _require(
         plan.get("tool_call_count") == len(tool_steps),

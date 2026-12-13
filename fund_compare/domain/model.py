@@ -165,7 +165,7 @@ ADVICE_WORDS = (
     "建议赎回",
 )
 
-NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?")
 DATE_RE = re.compile(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}")
 METRIC_LABELS = {
     "total_fee_rate": ("综合费率", "费率", "管理费率", "托管费率", "销售服务费率", "费用"),
@@ -306,18 +306,6 @@ def _fact_dates(hard_facts: dict[str, Any]) -> set[str]:
     return dates
 
 
-def _labels_near(window: str) -> tuple[set[str], set[str]]:
-    metrics: set[str] = set()
-    counts: set[str] = set()
-    for metric, label in ALL_LABEL_RULES:
-        if label in window:
-            if metric is None:
-                counts.add(label)
-            else:
-                metrics.add(metric)
-    return metrics, counts
-
-
 def _unit_near(text: str, end: int) -> str:
     suffix = text[end: end + 14]
     if "bp" in suffix or "基点" in suffix:
@@ -331,6 +319,27 @@ def _unit_near(text: str, end: int) -> str:
     return "raw"
 
 
+def _is_operational_number(text: str, end: int) -> bool:
+    suffix = text[end: end + 10].lstrip()
+    return suffix.startswith(
+        (
+            "年",
+            "天",
+            "日",
+            "月",
+            "周",
+            "小时",
+            "分钟",
+            "秒",
+            "次",
+            "步",
+            "个交易日",
+            "交易日",
+            "季度",
+        )
+    )
+
+
 def _value_allowed(token: float, atom: dict[str, Any], unit: str) -> bool:
     key = "pct" if unit == "point" else unit
     value = float(atom["values"].get(key, atom["values"]["raw"]))
@@ -338,12 +347,84 @@ def _value_allowed(token: float, atom: dict[str, Any], unit: str) -> bool:
     return abs(token - value) <= tolerance
 
 
-def _fund_codes_near(window: str, hard_facts: dict[str, Any]) -> set[str]:
-    codes: set[str] = set()
+def _alias_gap(text: str, start: int, end: int, alias: str) -> int | None:
+    left = max(0, start - 55)
+    right = min(len(text), end + 55)
+    pos = text.find(alias, left, right)
+    best: int | None = None
+    while pos != -1:
+        alias_end = pos + len(alias)
+        if alias_end <= start:
+            gap = start - alias_end
+        elif pos >= end:
+            gap = pos - end
+        else:
+            gap = 0
+        best = gap if best is None else min(best, gap)
+        if best == 0:
+            break
+        pos = text.find(alias, pos + 1, right)
+    return best
+
+
+def _nearest_labels(text: str, start: int, end: int) -> tuple[set[str], set[str]]:
+    metric_gap: int | None = None
+    metric_keys: set[str] = set()
+    count_gap: int | None = None
+    count_labels: set[str] = set()
+    for metric, label in ALL_LABEL_RULES:
+        gap = _alias_gap(text, start, end, label)
+        if gap is None:
+            continue
+        if metric is None:
+            if count_gap is None or gap < count_gap:
+                count_gap = gap
+                count_labels = {label}
+            elif gap == count_gap:
+                count_labels.add(label)
+        else:
+            if metric_gap is None or gap < metric_gap:
+                metric_gap = gap
+                metric_keys = {metric}
+            elif gap == metric_gap:
+                metric_keys.add(metric)
+    if metric_gap is not None and (count_gap is None or metric_gap <= count_gap):
+        return metric_keys, set()
+    if count_gap is not None:
+        return set(), count_labels
+    return set(), set()
+
+
+def _nearest_fund_codes(
+    text: str, start: int, end: int, hard_facts: dict[str, Any]
+) -> set[str]:
+    left = max(0, start - 55)
+    right = min(len(text), end + 55)
+    before: dict[str, int] = {}
+    after: dict[str, int] = {}
     for fund in hard_facts["funds"]:
-        if fund["code"] in window or fund["name"] in window:
-            codes.add(fund["code"])
-    return codes
+        for mention in {fund["code"], fund["name"]}:
+            if not mention:
+                continue
+            pos = text.find(mention, left, right)
+            while pos != -1:
+                mention_end = pos + len(mention)
+                if mention_end <= start:
+                    gap = start - mention_end
+                    before[fund["code"]] = min(before.get(fund["code"], 10**9), gap)
+                elif pos >= end:
+                    gap = pos - end
+                    after[fund["code"]] = min(after.get(fund["code"], 10**9), gap)
+                else:
+                    before[fund["code"]] = 0
+                pos = text.find(mention, pos + 1, right)
+    if before:
+        gap = min(before.values())
+        return {code for code, item_gap in before.items() if item_gap == gap}
+    if after:
+        gap = min(after.values())
+        return {code for code, item_gap in after.items() if item_gap == gap}
+    return set()
 
 
 def _guard_text(
@@ -371,18 +452,19 @@ def _guard_text(
         value = float(token)
         if token.isdigit() and 1900 <= int(token) <= 2100:
             continue
-        window = text[max(0, match.start() - 55): match.end() + 55]
-        metric_labels, count_labels = _labels_near(window)
+        if _is_operational_number(text, match.end()):
+            continue
+        metric_keys, count_labels = _nearest_labels(text, match.start(), match.end())
         unit = _unit_near(text, match.end())
-        if not metric_labels and not count_labels:
+        if not metric_keys and not count_labels:
             if unit in {"pct", "bp", "point", "yi"}:
                 raise ModelOutputError(f"{field} 的数字未绑定指标、基金、单位或来源: {token}")
             continue
-        if metric_labels:
+        if metric_keys:
             allowed = [
                 atom
                 for atom in atoms
-                if atom["kind"] != "count" and atom["metric"] in metric_labels
+                if atom["kind"] != "count" and atom["metric"] in metric_keys
             ]
         else:
             allowed = [atom for atom in atoms if atom["kind"] == "count"]
@@ -392,7 +474,7 @@ def _guard_text(
                 for atom in allowed
                 if atom["kind"] == "count" or atom["metric"] == candidate["metric"]
             ]
-        codes = _fund_codes_near(window, hard_facts)
+        codes = _nearest_fund_codes(text, match.start(), match.end(), hard_facts)
         if codes:
             allowed = [atom for atom in allowed if atom["funds"] & codes]
         if not allowed:
