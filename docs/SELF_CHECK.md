@@ -2,8 +2,8 @@
 
 - 批次：`next40-20261210`
 - 任务 ID：`next40-02-fund-compare-20261210`
-- 版本：0.4.1
-- 自检时间：2026-12-12（原始阶段 C）；2026-12-14 完成 Codex FC-R1/R2/R3 整改
+- 版本：0.4.2
+- 自检时间：2026-12-12（原始阶段 C）；2026-12-14 完成 Codex FC-R1/R2/R3 整改与第二轮 FC-R1/R2 复验修复
 - 结论：85 / 100，达到本批阶段 C 门槛
 
 ## Codex 退回整改（2026-12-14）
@@ -12,7 +12,9 @@
 - 修复提交：`3dd3f11`，同 SHA CI `49172321332` 两版本 success，JUnit 各 38 项 0 失败
 - 已完成：可信 `input_case` 复算与来源核对、从 `model_output` 重建解释/正文、plan 逐工具重放与计数/阶段校验、全部导出文本的指标/基金/单位/时间/来源绑定、同输入两份不同合法输出与工具失败恢复证据
 - 证据：`reviews/next40-20261210/codex-review/fund-compare/REMOTE_EVIDENCE_FIX-3dd3f11.json` 与同目录 ZIP
-- 下一步：等待 Codex 复验
+- 第2轮复验修复：`f300948261eb49fae8e6357931b396fcada9e99b`，同 SHA CI `49177985863` 两版本 success，JUnit 各 43 项 0 失败；FC-R3 已关闭并保留，FC-R1 补齐 final-only / 全部工具失败 / 实际 6 步轨迹的确认级拒绝，FC-R2 按最近基金代码/指标/单位绑定每笔数字
+- 证据：第 2 轮 `REMOTE_EVIDENCE_FIX2-f300948.json` 与同目录 ZIP
+- 下一步：等待 Codex 第二轮复验
 
 ## 评分
 
